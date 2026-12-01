@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -25,10 +26,9 @@ class ApiClient {
       BaseOptions(
         baseUrl: ApiEndpoints.baseUrl,
         connectTimeout: ApiEndpoints.connectTimeout,
+        sendTimeout: ApiEndpoints.connectTimeout,
         receiveTimeout: ApiEndpoints.receiveTimeout,
-        headers: {
-          'Accept': 'application/json',
-        },
+        headers: {'Accept': 'application/json'},
       ),
     );
 
@@ -37,12 +37,12 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           // Dil başlığı
-          options.headers['Accept-Language'] = AppLocalizations.currentLanguageCode;
+          options.headers['Accept-Language'] =
+              AppLocalizations.currentLanguageCode;
 
           // Əgər token hələ RAM-da yoxdursa, storage-dən oxuyuruq
           if (_accessToken == null || _accessToken!.isEmpty) {
-            _accessToken = await TokenStorage.getAccessToken();
-            _refreshToken = await TokenStorage.getRefreshToken();
+            await _initTokensFromStorage();
           }
 
           // Əgər Access Token varsa, Authorization başlığına 'Bearer <token>' əlavə edirik
@@ -81,13 +81,15 @@ class ApiClient {
             }
 
             final path = error.requestOptions.path;
-            final isAuthEndpoint = path.contains('/api/Auth/') ||
+            final isAuthEndpoint =
+                path.contains('/api/Auth/') ||
                 path.contains(ApiEndpoints.refreshToken) ||
                 path.contains(ApiEndpoints.login) ||
                 path.contains(ApiEndpoints.logout);
 
             // Əgər refresh token endpoint-i özü 401 alıbsa, dərhal Login-ə atırıq
-            if (path.contains(ApiEndpoints.refreshToken) || path.contains('/refreshToken')) {
+            if (path.contains(ApiEndpoints.refreshToken) ||
+                path.contains('/refreshToken')) {
               if (kDebugMode) {
                 debugPrint('🚨 [REFRESH TOKEN İSTİFADƏ MÜDDƏTİ BİTİB (401)]');
               }
@@ -100,18 +102,24 @@ class ApiClient {
               // Əgər əlimizdə heç Refresh Token yoxdursa, birbaşa Login-ə atırıq
               if (_refreshToken == null || _refreshToken!.trim().isEmpty) {
                 if (kDebugMode) {
-                  debugPrint('⚠️ [REFRESH TOKEN YOXDUR - LOGIN-Ə YÖNLƏNDİRİLİR]');
+                  debugPrint(
+                    '⚠️ [REFRESH TOKEN YOXDUR - LOGIN-Ə YÖNLƏNDİRİLİR]',
+                  );
                 }
                 _handleAuthFailure();
                 return handler.next(error);
               }
 
               if (kDebugMode) {
-                debugPrint('🔄 [ACCESS TOKEN BİTİB (401) - REFRESH TOKEN İŞƏ DÜŞÜR]');
+                debugPrint(
+                  '🔄 [ACCESS TOKEN BİTİB (401) - REFRESH TOKEN İŞƏ DÜŞÜR]',
+                );
               }
 
               final refreshed = await _refreshAccessToken();
-              if (refreshed && _accessToken != null && _accessToken!.trim().isNotEmpty) {
+              if (refreshed &&
+                  _accessToken != null &&
+                  _accessToken!.trim().isNotEmpty) {
                 String token = _accessToken!.trim();
                 if (token.startsWith('Bearer ')) {
                   token = token.substring(7).trim();
@@ -120,7 +128,8 @@ class ApiClient {
                 // Orijinal sorğunu yeni Access Token ilə təkrar göndəririk
                 final options = error.requestOptions;
                 options.headers['Authorization'] = 'Bearer $token';
-                options.extra['retried'] = true; // Təkrar dövrənin qarşısını alırıq
+                options.extra['retried'] =
+                    true; // Təkrar dövrənin qarşısını alırıq
 
                 try {
                   final retryResponse = await _dio.fetch(options);
@@ -154,6 +163,7 @@ class ApiClient {
   late final Dio _dio;
   String? _accessToken;
   String? _refreshToken;
+  int _sessionVersion = 0;
   bool _isRefreshing = false;
   bool _lastRefreshWasNetworkError = false;
   Completer<bool>? _refreshCompleter;
@@ -175,31 +185,36 @@ class ApiClient {
   }
 
   Future<void> _initTokensFromStorage() async {
-    _accessToken = await TokenStorage.getAccessToken();
-    _refreshToken = await TokenStorage.getRefreshToken();
+    final version = _sessionVersion;
+    final accessToken = await TokenStorage.getAccessToken();
+    final refreshToken = await TokenStorage.getRefreshToken();
+    // A delayed startup read must not overwrite a login or restore a logout.
+    if (version != _sessionVersion) return;
+    _accessToken = accessToken;
+    _refreshToken = refreshToken;
   }
 
   // Tokenləri həm yaddaşda (RAM), həm də yerli yaddaşda (Storage) saxlayır
-  void setTokens({
+  Future<void> setTokens({
     required String accessToken,
     String? refreshToken,
-  }) {
+  }) async {
+    _sessionVersion++;
     _accessToken = accessToken;
-    if (refreshToken != null && refreshToken.isNotEmpty) {
-      _refreshToken = refreshToken;
-    }
-    TokenStorage.saveTokens(
+    _refreshToken = refreshToken;
+    await TokenStorage.saveTokens(
       accessToken: accessToken,
       refreshToken: _refreshToken,
     );
   }
 
   void setAuthToken(String token) {
-    setTokens(accessToken: token);
+    unawaited(setTokens(accessToken: token, refreshToken: _refreshToken));
   }
 
   // Bütün tokenləri və istifadəçi keşlərini silmək (Çıxış zamanı)
   void clearAuthToken() {
+    _sessionVersion++;
     _accessToken = null;
     _refreshToken = null;
     ProfileService.clearCache();
@@ -227,9 +242,7 @@ class ApiClient {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       navigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          builder: (_) => const LoginScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
         (route) => false,
       );
     });
@@ -290,29 +303,32 @@ class ApiClient {
       if (response.statusCode == 200 && response.data is Map) {
         final result = response.data['result'];
         final newToken = result != null && result is Map
-            ? (result['token'] ??
-                    result['accessToken'] ??
-                    result['jwtToken'])
-                ?.toString()
+            ? (result['token'] ?? result['accessToken'] ?? result['jwtToken'])
+                  ?.toString()
             : (response.data['token'] ??
-                    response.data['accessToken'] ??
-                    response.data['jwtToken'])
-                ?.toString();
+                      response.data['accessToken'] ??
+                      response.data['jwtToken'])
+                  ?.toString();
         final newRefreshToken = result != null && result is Map
             ? result['refreshToken']?.toString()
             : response.data['refreshToken']?.toString();
 
         if (newToken != null && newToken.isNotEmpty) {
-          setTokens(
+          await setTokens(
             accessToken: newToken,
             refreshToken: newRefreshToken ?? _refreshToken,
           );
-          if (result != null && result is Map && result.containsKey('hasPinCode')) {
-            final hasPin = result['hasPinCode'] == true ||
+          if (result != null &&
+              result is Map &&
+              result.containsKey('hasPinCode')) {
+            final hasPin =
+                result['hasPinCode'] == true ||
                 result['hasPinCode']?.toString().toLowerCase() == 'true';
             TokenStorage.setHasPinCode(hasPin);
-          } else if (response.data is Map && response.data.containsKey('hasPinCode')) {
-            final hasPin = response.data['hasPinCode'] == true ||
+          } else if (response.data is Map &&
+              response.data.containsKey('hasPinCode')) {
+            final hasPin =
+                response.data['hasPinCode'] == true ||
                 response.data['hasPinCode']?.toString().toLowerCase() == 'true';
             TokenStorage.setHasPinCode(hasPin);
           }

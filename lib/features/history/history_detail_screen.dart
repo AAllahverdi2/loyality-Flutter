@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/chat/chat_topics_screen.dart';
 import 'package:loyallig_flutter/features/history/models/user_transaction.dart';
@@ -381,12 +383,14 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(24),
                                   child: logoUrl != null
-                                      ? Image.network(
-                                          logoUrl,
+                                      ? RemoteImage(
+                                          url: logoUrl,
+                                          headers:
+                                              ApiClient.instance.authHeaders,
                                           width: 48,
                                           height: 48,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) =>
+                                          errorBuilder: (_) =>
                                               _buildAvatarFallback(
                                             partnerDisplay,
                                             categoryIcon,

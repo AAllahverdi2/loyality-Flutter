@@ -259,6 +259,12 @@
   "auth_login_failed": "An error occurred during sign in.",
   "auth_login_invalid_creds": "Invalid login credentials.",
   "auth_network_error": "Unable to connect to server (Network error).",
+  "auth_continue_button": "Continue",
+  "auth_login_otp_title": "Sign in with Code",
+  "auth_login_otp_desc_provider": "This account was created with {provider}. Enter the 6-digit verification code sent to your email address:",
+  "auth_login_otp_desc_generic": "Enter the 6-digit verification code sent to your email address to sign in:",
+  "auth_login_otp_verify_btn": "Verify & Sign In",
+  "auth_login_otp_sent": "A new verification code was sent to your email.",
 
   "auth_register_title": "Sign Up",
   "auth_first_name_label": "First Name",
@@ -276,6 +282,7 @@
   "auth_passwords_not_match": "Passwords do not match.",
   "auth_register_failed": "An error occurred during registration.",
   "auth_google_auth_failed": "An error occurred during Google sign in.",
+  "auth_sign_in_timeout": "Sign-in took too long. Please try again.",
   "auth_apple_auth_failed": "An error occurred during Apple sign in.",
   "auth_apple_not_available": "Sign in with Apple is only available on supported Apple devices.",
 
@@ -520,5 +527,20 @@
   "notifications_filter_unread": "Unread",
   "notifications_filter_empty": "No notifications in this category",
   "notifications_show_all": "Show all",
-  "notifications_earlier": "Earlier"
+  "notifications_earlier": "Earlier",
+
+  "delete_account_button": "Delete Account",
+  "delete_account_title": "Delete Account",
+  "delete_account_security_subtitle": "Deactivate your account",
+  "delete_account_confirm_title": "Are you sure you want to delete your account?",
+  "delete_account_confirm_desc": "If you confirm, a 6-digit verification code will be sent to your email address. Your account will be deactivated, all sessions closed, and permanently deleted after 30 days.",
+  "delete_account_confirm_proceed": "Yes, send code",
+  "delete_account_sending_code": "Sending verification code to your email...",
+  "delete_account_otp_title": "Confirm Account Deletion",
+  "delete_account_otp_desc": "Enter the 6-digit verification code sent to your email address to deactivate your account:",
+  "delete_account_grace_note": "If you sign in again within 30 days, your account will be automatically restored. After 30 days, it will be permanently deleted.",
+  "delete_account_confirm_btn": "Confirm Account Deletion",
+  "delete_account_deleting": "Deleting...",
+  "delete_account_success": "Your account has been deactivated and will be permanently deleted after 30 days.",
+  "auth_account_pending_deletion": "This account is pending deletion (30-day grace period). Please sign in on the Log In screen to restore it."
 }

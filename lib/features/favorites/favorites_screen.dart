@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
@@ -26,6 +28,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   final PartnersService _partnersService = PartnersService();
   List<Partner> _favorites = [];
   bool _loading = true;
+  bool _isFetching = false;
+  bool _hasLoadedOnce = false;
+  bool _pendingRefresh = false;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -41,8 +46,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   void didUpdateWidget(covariant FavoritesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      // İstifadəçi menyudan Sevimlilər tabına keçən kimi siyahını avtomatik ən son vəziyyətə gətirsin
-      _loadFavorites(showLoading: _favorites.isEmpty);
+      // İstifadəçi digər alt-tabdan Sevimlilər tabına keçəndə siyahını yeniləyirik
+      _loadFavorites(showLoading: !_hasLoadedOnce && _favorites.isEmpty);
     }
   }
 
@@ -56,7 +61,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   void _onReconnected() {
     if (mounted) {
-      _loadFavorites(showLoading: _favorites.isEmpty);
+      _loadFavorites(showLoading: !_hasLoadedOnce && _favorites.isEmpty);
     }
   }
 
@@ -68,11 +73,20 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   /// Real API-dən istifadəçinin sevimlilər siyahısını gətirir (/api/Partners/myFavorites)
   Future<void> _loadFavorites({bool showLoading = true}) async {
-    if (showLoading && _favorites.isEmpty) {
+    if (_isFetching) {
+      _pendingRefresh = true;
+      return;
+    }
+
+    _isFetching = true;
+    _pendingRefresh = false;
+
+    if (showLoading && _favorites.isEmpty && !_hasLoadedOnce && !_loading) {
       setState(() => _loading = true);
     }
     try {
       final list = await _partnersService.getMyFavorites();
+      _hasLoadedOnce = true;
       if (mounted) {
         setState(() {
           _favorites = list;
@@ -82,6 +96,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
+      }
+    } finally {
+      _isFetching = false;
+      if (_pendingRefresh && mounted) {
+        _pendingRefresh = false;
+        unawaited(_loadFavorites(showLoading: false));
       }
     }
   }
@@ -217,7 +237,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          onRefresh: _loadFavorites,
+          onRefresh: () => _loadFavorites(showLoading: false),
           color: AppColors.base,
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),

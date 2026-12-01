@@ -4,6 +4,7 @@ import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/services/file_service.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/features/chat/models/support_chat_message.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -258,29 +259,26 @@ class ChatMessageBubble extends StatelessWidget {
                   tag: heroTag,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      attachmentUrl,
+                    child: RemoteImage(
+                      url: attachmentUrl,
                       fit: BoxFit.cover,
                       width: double.infinity,
                       height: 180,
                       headers: fileService.authHeaders,
-                      errorBuilder: (context, error, stackTrace) => Container(
+                      errorBuilder: (_) => Container(
                         height: 120,
                         color: Colors.grey.withValues(alpha: 0.2),
                         child: const Center(
                           child: Icon(Icons.broken_image_rounded, size: 36),
                         ),
                       ),
-                      loadingBuilder: (ctx, child, progress) {
-                        if (progress == null) return child;
-                        return Container(
-                          height: 150,
-                          color: Colors.grey.withValues(alpha: 0.1),
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        );
-                      },
+                      loadingBuilder: (_) => Container(
+                        height: 150,
+                        color: Colors.grey.withValues(alpha: 0.1),
+                        child: const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -388,27 +386,23 @@ class _ChatFullScreenImageViewer extends StatelessWidget {
                       maxScale: 4.5,
                       child: Hero(
                         tag: heroTag,
-                        child: Image.network(
-                          imageUrl,
+                        child: RemoteImage(
+                          url: imageUrl,
                           fit: BoxFit.contain,
                           headers: headers,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Center(
+                          errorBuilder: (_) => const Center(
                             child: Icon(
                               Icons.broken_image_rounded,
                               color: Colors.white70,
                               size: 56,
                             ),
                           ),
-                          loadingBuilder: (ctx, child, progress) {
-                            if (progress == null) return child;
-                            return const Center(
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2.5,
-                              ),
-                            );
-                          },
+                          loadingBuilder: (_) => const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
                         ),
                       ),
                     ),

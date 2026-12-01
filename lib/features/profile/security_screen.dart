@@ -6,6 +6,7 @@ import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/profile/biometric_settings_screen.dart';
 import 'package:loyallig_flutter/features/profile/change_email_screen.dart';
 import 'package:loyallig_flutter/features/profile/change_password_screen.dart';
+import 'package:loyallig_flutter/features/profile/delete_account_screen.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
@@ -83,6 +84,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
     );
   }
 
+  void _navigateToDeleteAccount(BuildContext context) {
+    DeleteAccountScreen.confirmAndOpen(
+      context,
+      currentEmail: _profile?.email,
+    );
+  }
+
   Widget _buildSecurityOptionCard({
     required BuildContext context,
     required IconData icon,
@@ -94,6 +102,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     required Color borderColor,
     required Color textColor,
     required Color secondaryTextColor,
+    int? subtitleMaxLines,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -149,6 +158,10 @@ class _SecurityScreenState extends State<SecurityScreen> {
                       const SizedBox(height: 4),
                       Text(
                         subtitle,
+                        maxLines: subtitleMaxLines,
+                        overflow: subtitleMaxLines != null
+                            ? TextOverflow.ellipsis
+                            : null,
                         style: TextStyle(
                           fontSize: 13,
                           color: secondaryTextColor,
@@ -352,6 +365,21 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               borderColor: borderColor,
                               textColor: textColor,
                               secondaryTextColor: secondaryTextColor,
+                            ),
+
+                            // Option 5: Hesabı sil (bütün istifadəçilər üçün)
+                            _buildSecurityOptionCard(
+                              context: context,
+                              icon: Icons.delete_outline_rounded,
+                              title: tr('delete_account_title'),
+                              subtitle: tr('delete_account_security_subtitle'),
+                              onTap: () => _navigateToDeleteAccount(context),
+                              isDark: isDark,
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              textColor: textColor,
+                              secondaryTextColor: secondaryTextColor,
+                              subtitleMaxLines: 1,
                             ),
                           ],
                         ),

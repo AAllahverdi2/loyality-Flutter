@@ -8,10 +8,13 @@ import 'package:loyallig_flutter/core/services/apple_auth_service.dart';
 import 'package:loyallig_flutter/core/services/google_auth_service.dart';
 import 'package:loyallig_flutter/core/utils/device_helper.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/features/auth/models/apple_login_request.dart';
+import 'package:loyallig_flutter/features/auth/models/auth_session.dart';
 import 'package:loyallig_flutter/features/auth/models/change_password_request.dart';
 import 'package:loyallig_flutter/features/auth/models/forgot_password_request.dart';
 import 'package:loyallig_flutter/features/auth/models/google_login_request.dart';
+import 'package:loyallig_flutter/features/auth/models/login_initiate_response.dart';
 import 'package:loyallig_flutter/features/auth/models/login_request.dart';
 import 'package:loyallig_flutter/features/auth/models/logout_request.dart';
 import 'package:loyallig_flutter/features/auth/models/refresh_token_request.dart';
@@ -31,10 +34,16 @@ import 'package:loyallig_flutter/features/partners/services/partners_service.dar
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
 
 class AuthService {
+  AuthService({Future<String?> Function()? googleIdTokenProvider})
+    : _googleIdTokenProvider =
+          googleIdTokenProvider ?? GoogleAuthService.signInAndGetIdToken;
+
   final ApiClient _client = ApiClient.instance;
+  final Future<String?> Function() _googleIdTokenProvider;
 
   /// İstifadəçi dəyişdikdə və ya çıxış etdikdə bütün RAM və lokal istifadəçi keşlərini təmizləyir
   Future<void> _resetUserCaches() async {
+    RemoteImage.clearCache();
     ProfileService.clearCache();
     WalletService.clearCache();
     PartnersService.clearCache();
@@ -45,74 +54,47 @@ class AuthService {
     await TokenStorage.clearCachedUserProfileData();
   }
 
-  // Köməkçi: Cavabdan token və refreshToken-i çıxarıb yaddaşa yazır
-  bool _extractAndSaveTokens(dynamic responseData) {
-    bool hasPin = false;
-    if (responseData is Map) {
-      final result = responseData['result'] ?? responseData['data'];
-      String? token;
-      String? refreshToken;
-
-      if (result is Map) {
-        token = (result['token'] ?? result['accessToken'] ?? result['jwtToken'])
-            ?.toString();
-        refreshToken = result['refreshToken']?.toString();
-        if (result.containsKey('hasPinCode')) {
-          hasPin =
-              result['hasPinCode'] == true ||
-              result['hasPinCode']?.toString().toLowerCase() == 'true';
-        }
-      }
-
-      token ??=
-          (responseData['token'] ??
-                  responseData['accessToken'] ??
-                  responseData['jwtToken'])
-              ?.toString();
-      refreshToken ??= responseData['refreshToken']?.toString();
-      if (responseData.containsKey('hasPinCode')) {
-        hasPin =
-            responseData['hasPinCode'] == true ||
-            responseData['hasPinCode']?.toString().toLowerCase() == 'true';
-      }
-
-      TokenStorage.setHasPinCode(hasPin);
-
-      if (token != null && token.isNotEmpty) {
-        if (kDebugMode) {
-          debugPrint('🔐 [TOKEN YADDAŞA YAZILDI]: hasPinCode=$hasPin');
-        }
-        _client.setTokens(accessToken: token, refreshToken: refreshToken);
-      } else {
-        if (kDebugMode) {
-          debugPrint('⚠️ [DİQQƏT]: Cavabda token tapılmadı.');
-        }
-      }
+  Future<void> _saveSession(AuthSession session) async {
+    await _client.setTokens(
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    );
+    await TokenStorage.setHasPinCode(session.hasPinCode);
+    if (kDebugMode) {
+      debugPrint('🔐 [AUTH SESSION READY]: hasPinCode=${session.hasPinCode}');
     }
-    return hasPin;
   }
 
-  Future<Response> _applyAuthSessionResponse(
+  void _throwIfResponseFailed(dynamic responseData, String fallbackError) {
+    if (responseData is Map && responseData['isSuccess'] == false) {
+      final errors = responseData['errors'];
+      String? listError;
+      if (errors is List && errors.isNotEmpty) {
+        final first = errors.first?.toString().trim();
+        if (first != null && first.isNotEmpty) listError = first;
+      }
+      final rawMessage =
+          (responseData['errorMessage'] ?? responseData['message'])
+              ?.toString()
+              .trim();
+      final message = (rawMessage != null && rawMessage.isNotEmpty)
+          ? rawMessage
+          : (listError ?? fallbackError);
+      throw Exception(message);
+    }
+  }
+
+  Future<AuthSession> _applyAuthSessionResponse(
     Response response, {
     required String fallbackError,
   }) async {
-    if (response.data is Map && response.data['isSuccess'] == false) {
-      final errors = response.data['errors'];
-      final message = (errors is List && errors.isNotEmpty)
-          ? errors.first?.toString()
-          : (response.data['message'] ?? response.data['errorMessage'])
-              ?.toString();
-      throw Exception(
-        (message != null && message.trim().isNotEmpty)
-            ? message.trim()
-            : fallbackError,
-      );
-    }
+    _throwIfResponseFailed(response.data, fallbackError);
+    final session = AuthSession.fromJson(response.data);
 
     await SupportChatHubService.instance.stop();
     await NotificationsHubService.instance.stop();
     await _resetUserCaches();
-    _extractAndSaveTokens(response.data);
+    await _saveSession(session);
     unawaited(SupportConversationsStore.instance.initGlobalSession());
     unawaited(NotificationsStore.instance.initGlobalSession());
     unawaited(
@@ -121,11 +103,34 @@ class AuthService {
         force: true,
       ),
     );
-    return response;
+    return session;
+  }
+
+  // Giriş başlanğıcı: E-poçt yoxlanışı və provider-ə uyğun axının təyini
+  Future<LoginInitiateResult> initiateLogin(String email) async {
+    try {
+      final response = await _client.post(
+        ApiEndpoints.loginInitiate,
+        data: {'email': email.trim()},
+      );
+      _throwIfResponseFailed(response.data, 'Giriş yoxlanışı uğursuz oldu.');
+      final data = response.data;
+      if (data is Map) {
+        final result = data['result'] ?? data['data'] ?? data;
+        if (result is Map) {
+          return LoginInitiateResult.fromJson(
+            Map<String, dynamic>.from(result),
+          );
+        }
+      }
+      throw Exception('Giriş yoxlanışı uğursuz oldu.');
+    } catch (e) {
+      rethrow;
+    }
   }
 
   // Giriş (Login) - LoginRequest modeli ilə
-  Future<Response> login(LoginRequest request) async {
+  Future<AuthSession> login(LoginRequest request) async {
     try {
       final response = await _client.post(
         ApiEndpoints.login,
@@ -140,10 +145,11 @@ class AuthService {
     }
   }
 
-  // Giriş üçün köməkçi rahat metod
-  Future<Response> loginWithFields({
+  // Giriş üçün köməkçi rahat metod (şifrə və ya OTP kodu ilə)
+  Future<AuthSession> loginWithFields({
     required String email,
-    required String password,
+    String? password,
+    String? otpCode,
     required String deviceId,
     required String deviceName,
   }) async {
@@ -151,6 +157,7 @@ class AuthService {
       LoginRequest(
         email: email,
         password: password,
+        otpCode: otpCode,
         deviceId: deviceId,
         deviceName: deviceName,
       ),
@@ -158,7 +165,7 @@ class AuthService {
   }
 
   // Google ilə Giriş API Sorğusu (/api/Auth/google-login)
-  Future<Response> loginWithGoogle(GoogleLoginRequest request) async {
+  Future<AuthSession> loginWithGoogle(GoogleLoginRequest request) async {
     try {
       if (kDebugMode) {
         debugPrint(
@@ -191,16 +198,24 @@ class AuthService {
   }
 
   // Google Giriş Bütöv Flow (Hesab seçimi -> idToken -> Cihaz məlumatları -> Backend API)
-  Future<Response?> signInWithGoogle() async {
+  Future<AuthSession?> signInWithGoogle() async {
     // 1. Google hesab seçicisi açılır və idToken əldə edilir
-    final idToken = await GoogleAuthService.signInAndGetIdToken();
+    final idToken = await _googleIdTokenProvider().timeout(
+      const Duration(minutes: 2),
+    );
     if (idToken == null) {
       return null; // İstifadəçi pəncərəni bağladı
     }
 
     // 2. Mövcud real cihaz məlumatları
-    final deviceId = await DeviceHelper.getDeviceId();
-    final deviceName = await DeviceHelper.getDeviceName();
+    final deviceId = await DeviceHelper.getDeviceId().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => 'unknown_device_id',
+    );
+    final deviceName = await DeviceHelper.getDeviceName().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => 'Flutter Device',
+    );
 
     // 3. Backend-ə göndərilir və tokenlər avtomatik yaddaşa yazılır
     return await loginWithGoogle(
@@ -213,7 +228,7 @@ class AuthService {
   }
 
   // Apple ilə Giriş API Sorğusu (/api/auth/apple-login)
-  Future<Response> loginWithApple(AppleLoginRequest request) async {
+  Future<AuthSession> loginWithApple(AppleLoginRequest request) async {
     try {
       final response = await _client.post(
         ApiEndpoints.appleLogin,
@@ -229,7 +244,7 @@ class AuthService {
   }
 
   // Apple Giriş Bütöv Flow (Apple Credential -> Cihaz məlumatları -> Backend API)
-  Future<Response?> signInWithApple() async {
+  Future<AuthSession?> signInWithApple() async {
     final credential = await AppleAuthService.signInAndGetCredential();
     if (credential == null) {
       return null; // İstifadəçi pəncərəni bağladı
@@ -282,7 +297,7 @@ class AuthService {
   }
 
   // Qeydiyyatı tamamlamaq və kodu təsdiqləmək (Step 2: /api/Auth/register)
-  Future<Response> register(RegisterRequest request) async {
+  Future<AuthSession> register(RegisterRequest request) async {
     try {
       final response = await _client.post(
         ApiEndpoints.register,
@@ -305,7 +320,8 @@ class AuthService {
         data: request.toJson(),
       );
 
-      _extractAndSaveTokens(response.data);
+      _throwIfResponseFailed(response.data, 'Sessiya yenilənə bilmədi.');
+      await _saveSession(AuthSession.fromJson(response.data));
       return response;
     } catch (e) {
       rethrow;
@@ -364,6 +380,19 @@ class AuthService {
     }
   }
 
+  /// Sessiya bitdikdə və ya hesab silindikdə bütün lokal token, keş və hub bağlantılarını təmizləyir
+  Future<void> clearLocalSession({bool unregisterPushToken = false}) async {
+    if (unregisterPushToken) {
+      await PushNotificationService.instance.unregisterDeviceToken();
+    }
+    await SupportChatHubService.instance.stop();
+    await NotificationsHubService.instance.stop();
+    await _resetUserCaches();
+    await GoogleAuthService.signOut();
+    _client.clearAuthToken();
+    await TokenStorage.clearTokens();
+  }
+
   // Çıxış (Logout - /api/Auth/logout)
   Future<void> logout() async {
     try {
@@ -379,13 +408,7 @@ class AuthService {
         debugPrint('⚠️ [LOGOUT API XƏTASI]: ${e.runtimeType}');
       }
     } finally {
-      await PushNotificationService.instance.unregisterDeviceToken();
-      await SupportChatHubService.instance.stop();
-      await NotificationsHubService.instance.stop();
-      await _resetUserCaches();
-      await GoogleAuthService.signOut();
-      _client.clearAuthToken();
-      await TokenStorage.clearTokens();
+      await clearLocalSession(unregisterPushToken: true);
     }
   }
 }

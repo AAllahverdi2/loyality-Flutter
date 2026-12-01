@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/skeleton.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/partners/models/partner.dart';
@@ -316,41 +317,30 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen> {
                                     child:
                                         (partner?.imageUrl != null &&
                                             partner!.imageUrl!.isNotEmpty)
-                                        ? Image.network(
-                                            partner.imageUrl!,
+                                        ? RemoteImage(
+                                            url: partner.imageUrl!,
+                                            fileName: partner.fileName,
                                             headers:
                                                 ApiClient.instance.authHeaders,
                                             fit: BoxFit.contain,
                                             width: double.infinity,
                                             height: double.infinity,
-                                            errorBuilder:
-                                                (context, error, stackTrace) =>
-                                                    _buildFallbackImage(
-                                                      isDark,
-                                                      textColor,
+                                            errorBuilder: (_) =>
+                                                _buildFallbackImage(
+                                                  isDark,
+                                                  textColor,
+                                                ),
+                                            loadingBuilder: (_) => const Center(
+                                              child: SizedBox(
+                                                width: 24,
+                                                height: 24,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: AppColors.base,
                                                     ),
-                                            loadingBuilder:
-                                                (
-                                                  context,
-                                                  child,
-                                                  loadingProgress,
-                                                ) {
-                                                  if (loadingProgress == null) {
-                                                    return child;
-                                                  }
-                                                  return Center(
-                                                    child: SizedBox(
-                                                      width: 24,
-                                                      height: 24,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                            strokeWidth: 2,
-                                                            color:
-                                                                AppColors.base,
-                                                          ),
-                                                    ),
-                                                  );
-                                                },
+                                              ),
+                                            ),
                                           )
                                         : _buildFallbackImage(
                                             isDark,

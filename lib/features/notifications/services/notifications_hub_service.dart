@@ -245,7 +245,10 @@ class NotificationsHubService {
 
   Future<void> stop() async {
     try {
-      await _hubConnection?.stop();
+      await _hubConnection?.stop().timeout(
+            const Duration(milliseconds: 400),
+            onTimeout: () {},
+          );
     } catch (_) {
     } finally {
       _hubConnection = null;

@@ -1,9 +1,9 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/widgets/custom_input.dart';
 import 'package:loyallig_flutter/features/auth/login_screen.dart';
+import 'package:loyallig_flutter/features/auth/models/auth_session.dart';
 import 'package:loyallig_flutter/features/auth/models/send_register_code_request.dart';
 import 'package:loyallig_flutter/features/auth/otp_verification_screen.dart';
 import 'package:loyallig_flutter/features/auth/services/auth_service.dart';
@@ -12,7 +12,9 @@ import 'package:loyallig_flutter/features/auth/widgets/primary_button.dart';
 import 'package:loyallig_flutter/features/auth/widgets/social_auth_section.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({this.authService, super.key});
+
+  final AuthService? authService;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -25,7 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  final _authService = AuthService();
+  late final _authService = widget.authService ?? AuthService();
   bool _loading = false;
   bool _googleLoading = false;
   bool _appleLoading = false;
@@ -190,30 +192,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
 
-      String errorMsg = tr('auth_register_failed');
-      if (e is DioException) {
-        if (e.response?.data != null) {
-          final data = e.response?.data;
-          if (data is Map) {
-            errorMsg = data['errorMessage']?.toString() ??
-                data['message']?.toString() ??
-                data['title']?.toString() ??
-                tr('auth_register_failed');
-          } else if (data is String) {
-            errorMsg = data;
-          }
-        } else if (e.type == DioExceptionType.connectionTimeout ||
-            e.type == DioExceptionType.connectionError) {
-          errorMsg = tr('auth_network_error');
-        }
-      }
-
+      final errorMsg = SocialAuthHelper.extractErrorMessage(
+        e,
+        fallbackMessage: tr('auth_register_failed'),
+      );
       setState(() => _errorMessage = errorMsg);
     }
   }
 
   Future<void> _runSocialSignIn({
-    required Future<Response?> Function() action,
+    required Future<AuthSession?> Function() action,
     required String fallbackErrorKey,
     required ValueChanged<bool> setSpinner,
   }) async {
@@ -225,35 +213,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
 
     try {
-      final response = await action();
-      if (!mounted) return;
-      setState(() => setSpinner(false));
-      if (response == null) return;
+      final session = await action();
+      if (!mounted || session == null) return;
 
-      await SocialAuthHelper.navigateAfterAuth(context);
+      SocialAuthHelper.navigateAfterAuth(context, session: session);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        setSpinner(false);
         _errorMessage = SocialAuthHelper.extractErrorMessage(
           e,
           fallbackMessage: tr(fallbackErrorKey),
         );
       });
+    } finally {
+      if (mounted) setState(() => setSpinner(false));
     }
   }
 
   Future<void> _handleGoogleSignIn() => _runSocialSignIn(
-        action: _authService.signInWithGoogle,
-        fallbackErrorKey: 'auth_google_auth_failed',
-        setSpinner: (v) => _googleLoading = v,
-      );
+    action: _authService.signInWithGoogle,
+    fallbackErrorKey: 'auth_google_auth_failed',
+    setSpinner: (v) => _googleLoading = v,
+  );
 
   Future<void> _handleAppleSignIn() => _runSocialSignIn(
-        action: _authService.signInWithApple,
-        fallbackErrorKey: 'auth_apple_auth_failed',
-        setSpinner: (v) => _appleLoading = v,
-      );
+    action: _authService.signInWithApple,
+    fallbackErrorKey: 'auth_apple_auth_failed',
+    setSpinner: (v) => _appleLoading = v,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -261,8 +248,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final textColor = isDark ? AppColors.darkText : AppColors.text;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.background,
+      backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -334,8 +320,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
               if (_errorMessage != null)
                 Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   margin: const EdgeInsets.only(top: 8, bottom: 8),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFEE2E2),
@@ -344,8 +332,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline,
-                          color: Color(0xFFDC2626), size: 20),
+                      const Icon(
+                        Icons.error_outline,
+                        color: Color(0xFFDC2626),
+                        size: 20,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -362,7 +353,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
 
               PrimaryButton(
-                label: _loading ? tr('common_loading') : tr('auth_register_link'),
+                label: _loading
+                    ? tr('common_loading')
+                    : tr('auth_register_link'),
                 onPressed: _isAnyLoading ? () {} : _handleRegister,
                 height: 52,
                 borderRadius: 12,

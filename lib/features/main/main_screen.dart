@@ -13,7 +13,6 @@ import 'package:loyallig_flutter/features/home/home_screen.dart';
 import 'package:loyallig_flutter/features/notifications/services/notifications_store.dart';
 import 'package:loyallig_flutter/features/notifications/services/push_notification_service.dart';
 import 'package:loyallig_flutter/features/notifications/widgets/notification_permission_sheet.dart';
-import 'package:loyallig_flutter/features/partners/services/partners_service.dart';
 import 'package:loyallig_flutter/features/profile/profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
@@ -121,11 +120,6 @@ class _MainScreenState extends State<MainScreen>
   void _onTabTapped(int index) {
     if (!mounted) return;
     if (index == _currentIndex && !_isTransitioning) return;
-
-    if (index == 2) {
-      // İstifadəçi menyudan Sevimlilər tabına kliklədikdə ən son siyahını dərhal gətirsin
-      PartnersService.notifyFavoritesChanged();
-    }
 
     // Əgər sub-tab-dan Home-a (0) qayıdırsa, yumşaq sürüşmə animasiyası ilə qayıtsın
     if (index == 0 && _currentIndex != 0) {
@@ -301,8 +295,9 @@ class _MainScreenState extends State<MainScreen>
                       ),
 
                       // 2. SCRIM (Tündləşdirmə) - Home səhifəsinin üzərində dərinlik effekti
-                      if (showSubTabLayer && progress < 0.99)
+                      if (showSubTabLayer)
                         Positioned.fill(
+                          key: const ValueKey('sub_tab_scrim'),
                           child: IgnorePointer(
                             child: Container(
                               color: Colors.black.withValues(alpha: scrimOpacity),
@@ -313,6 +308,7 @@ class _MainScreenState extends State<MainScreen>
                       // 3. TOP LAYER: Sub-tab-lar (Tarixçə, Sevimlilər, Profil)
                       if (showSubTabLayer)
                         Positioned.fill(
+                          key: const ValueKey('sub_tab_layer'),
                           child: Transform.translate(
                             offset: Offset(_dragOffset, 0),
                             child: DecoratedBox(
@@ -346,8 +342,7 @@ class _MainScreenState extends State<MainScreen>
                                     _loadedTabs.contains(2)
                                         ? FavoritesScreen(
                                             key: ValueKey('favorites_$currentLang'),
-                                            isActive: _currentIndex == 2 &&
-                                                !_isTransitioning,
+                                            isActive: _currentIndex == 2,
                                           )
                                         : const SizedBox.shrink(),
                                     _loadedTabs.contains(3)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/features/discounts/models/partner_offer.dart';
 import 'package:loyallig_flutter/features/favorites/models/favorite_item.dart';
 import 'package:loyallig_flutter/features/partners/models/partner.dart';
@@ -29,28 +30,28 @@ class FavoriteCard extends StatelessWidget {
       if (imageUrl != null && imageUrl.isNotEmpty) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            imageUrl,
+          child: RemoteImage(
+            url: imageUrl,
+            fileName: offer!.fileName,
             headers: ApiClient.instance.authHeaders,
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => Icon(
+            errorBuilder: (_) => Icon(
               Icons.local_offer_rounded,
               size: 28,
               color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
             ),
-            loadingBuilder: (context, child, loadingProgress) {
-              if (loadingProgress == null) return child;
-              return Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.base,
-                  ),
+            loadingBuilder: (_) => const Center(
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.base,
                 ),
-              );
-            },
+              ),
+            ),
           ),
         );
       }
@@ -66,28 +67,28 @@ class FavoriteCard extends StatelessWidget {
       if (imageUrl != null && imageUrl.isNotEmpty) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            imageUrl,
+          child: RemoteImage(
+            url: imageUrl,
+            fileName: partner!.fileName,
             headers: ApiClient.instance.authHeaders,
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => Icon(
+            errorBuilder: (_) => Icon(
               Icons.storefront_rounded,
               size: 28,
               color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
             ),
-            loadingBuilder: (context, child, loadingProgress) {
-              if (loadingProgress == null) return child;
-              return Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.base,
-                  ),
+            loadingBuilder: (_) => const Center(
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.base,
                 ),
-              );
-            },
+              ),
+            ),
           ),
         );
       }

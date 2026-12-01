@@ -271,7 +271,7 @@ class ProfileService {
     );
     _ensureSuccess(response);
 
-    // Keşdəki profili yeniləyirik ki, yeni email dərhal əks olunsun
+      // Keşdəki profili yeniləyirik ki, yeni email dərhal əks olunsun
     if (cachedProfile != null) {
       cachedProfile = UserProfile(
         id: cachedProfile!.id,
@@ -294,9 +294,30 @@ class ProfileService {
     }
   }
 
+  /// Hesabın silinməsi üçün təsdiq kodunun göndərilməsi (POST /api/Users/myProfile/delete/sendCode)
+  Future<void> sendDeleteAccountCode() async {
+    final response = await _client.post(
+      ApiEndpoints.deleteProfileSendCode,
+    );
+    _ensureSuccess(response);
+  }
+
+  /// Hesabın OTP kodu ilə deaktiv / silinmə gözləməsinə salınması (DELETE /api/Users/myProfile)
+  Future<void> deleteMyAccount(String code) async {
+    final response = await _client.delete(
+      ApiEndpoints.deleteProfile,
+      data: {'code': code.trim()},
+    );
+    _ensureSuccess(response);
+  }
+
   void _ensureSuccess(Response response) {
     final data = response.data;
     if (data is Map && data['isSuccess'] == false) {
+      final errCode = data['errorCode']?.toString().trim();
+      if (errCode == 'auth.account_pending_deletion') {
+        throw Exception(tr('auth_account_pending_deletion'));
+      }
       final errMsg = data['errorMessage']?.toString() ??
           data['message']?.toString() ??
           tr('common_error');
@@ -309,6 +330,10 @@ class ProfileService {
     if (error is DioException) {
       final data = error.response?.data;
       if (data is Map) {
+        final errCode = data['errorCode']?.toString().trim();
+        if (errCode == 'auth.account_pending_deletion') {
+          return tr('auth_account_pending_deletion');
+        }
         final rawError = data['errorMessage']?.toString() ??
             data['message']?.toString() ??
             data['title']?.toString();

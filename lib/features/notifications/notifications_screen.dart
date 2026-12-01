@@ -5,6 +5,7 @@ import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/skeleton.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/notifications/models/notification_item.dart';
@@ -1441,45 +1442,37 @@ class _NotificationDetailImage extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: Image.network(
-                  imageUrl,
+                child: RemoteImage(
+                  url: imageUrl,
                   headers: ApiClient.instance.authHeaders,
                   fit: BoxFit.contain,
-                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                    if (frame == null && !wasSynchronouslyLoaded) {
-                      return child;
-                    }
-                    return Stack(
-                      children: [
-                        child,
-                        Positioned(
-                          right: 8,
-                          bottom: 8,
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.55),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.open_in_full_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
+                  loadedBuilder: (context, child) => Stack(
+                    children: [
+                      child,
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.open_in_full_rounded,
+                            size: 14,
+                            color: Colors.white,
                           ),
                         ),
-                      ],
-                    );
-                  },
-                  loadingBuilder: (_, child, progress) {
-                    if (progress == null) return child;
-                    return const Skeleton(
-                      width: double.infinity,
-                      height: 180,
-                      borderRadius: BorderRadius.all(Radius.circular(15)),
-                    );
-                  },
-                  errorBuilder: (_, _, _) => Container(
+                      ),
+                    ],
+                  ),
+                  loadingBuilder: (_) => const Skeleton(
+                    width: double.infinity,
+                    height: 180,
+                    borderRadius: BorderRadius.all(Radius.circular(15)),
+                  ),
+                  errorBuilder: (_) => Container(
                     width: double.infinity,
                     height: 120,
                     color: placeholderBg,
@@ -1528,20 +1521,17 @@ class _NotificationFullScreenImage extends StatelessWidget {
                       maxScale: 4.5,
                       child: Hero(
                         tag: heroTag,
-                        child: Image.network(
-                          imageUrl,
+                        child: RemoteImage(
+                          url: imageUrl,
                           headers: ApiClient.instance.authHeaders,
                           fit: BoxFit.contain,
-                          loadingBuilder: (_, child, progress) {
-                            if (progress == null) return child;
-                            return const Center(
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2.5,
-                              ),
-                            );
-                          },
-                          errorBuilder: (_, _, _) => const Center(
+                          loadingBuilder: (_) => const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
+                          errorBuilder: (_) => const Center(
                             child: Icon(
                               Icons.broken_image_rounded,
                               color: Colors.white70,

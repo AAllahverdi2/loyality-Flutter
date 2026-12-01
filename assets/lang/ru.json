@@ -259,6 +259,12 @@
   "auth_login_failed": "Ошибка при входе.",
   "auth_login_invalid_creds": "Неверные данные для входа.",
   "auth_network_error": "Не удалось подключиться к серверу (Ошибка сети).",
+  "auth_continue_button": "Продолжить",
+  "auth_login_otp_title": "Вход с кодом подтверждения",
+  "auth_login_otp_desc_provider": "Этот аккаунт создан через {provider}. Введите 6-значный код подтверждения, отправленный на вашу эл. почту:",
+  "auth_login_otp_desc_generic": "Введите 6-значный код подтверждения, отправленный на вашу эл. почту, чтобы войти:",
+  "auth_login_otp_verify_btn": "Подтвердить и войти",
+  "auth_login_otp_sent": "Новый код подтверждения отправлен на вашу эл. почту.",
 
   "auth_register_title": "Регистрация",
   "auth_first_name_label": "Имя",
@@ -276,6 +282,7 @@
   "auth_passwords_not_match": "Пароли не совпадают.",
   "auth_register_failed": "Ошибка при регистрации.",
   "auth_google_auth_failed": "Ошибка при входе через Google.",
+  "auth_sign_in_timeout": "Вход занял слишком много времени. Попробуйте ещё раз.",
   "auth_apple_auth_failed": "Ошибка при входе через Apple.",
   "auth_apple_not_available": "Вход через Apple доступен только на поддерживаемых устройствах Apple.",
 
@@ -520,5 +527,20 @@
   "notifications_filter_unread": "Непрочитанные",
   "notifications_filter_empty": "В этой категории нет уведомлений",
   "notifications_show_all": "Показать все",
-  "notifications_earlier": "Ранее"
+  "notifications_earlier": "Ранее",
+
+  "delete_account_button": "Удалить аккаунт",
+  "delete_account_title": "Удалить аккаунт",
+  "delete_account_security_subtitle": "Деактивация аккаунта",
+  "delete_account_confirm_title": "Вы уверены, что хотите удалить аккаунт?",
+  "delete_account_confirm_desc": "После подтверждения на вашу эл. почту будет отправлен 6-значный код. Аккаунт будет деактивирован, все сессии завершены, а через 30 дней он будет удален навсегда.",
+  "delete_account_confirm_proceed": "Да, отправить код",
+  "delete_account_sending_code": "Отправка кода подтверждения на вашу эл. почту...",
+  "delete_account_otp_title": "Подтвердите удаление аккаунта",
+  "delete_account_otp_desc": "Введите 6-значный код, отправленный на вашу эл. почту, чтобы деактивировать аккаунт:",
+  "delete_account_grace_note": "Если вы снова войдете в течение 30 дней, аккаунт автоматически восстановится. По истечении 30 дней он будет полностью удален.",
+  "delete_account_confirm_btn": "Подтвердить удаление",
+  "delete_account_deleting": "Удаление...",
+  "delete_account_success": "Ваш аккаунт деактивирован и будет окончательно удален через 30 дней.",
+  "auth_account_pending_deletion": "Этот аккаунт ожидает удаления (30 дней). Войдите через экран входа, чтобы восстановить его."
 }

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class TokenStorage {
   static const _secureStorage = FlutterSecureStorage();
+  static const _secureStorageTimeout = Duration(seconds: 3);
 
   static const _keyAccessToken = 'auth_access_token';
   static const _keyRefreshToken = 'auth_refresh_token';
@@ -63,9 +64,13 @@ class TokenStorage {
     String? refreshToken,
   }) async {
     try {
-      await _secureStorage.write(key: _keyAccessToken, value: accessToken);
+      await _secureStorage
+          .write(key: _keyAccessToken, value: accessToken)
+          .timeout(_secureStorageTimeout);
       if (refreshToken != null && refreshToken.isNotEmpty) {
-        await _secureStorage.write(key: _keyRefreshToken, value: refreshToken);
+        await _secureStorage
+            .write(key: _keyRefreshToken, value: refreshToken)
+            .timeout(_secureStorageTimeout);
       }
     } catch (e) {
       debugPrint('⚠️ [TokenStorage] Secure storage write error: $e');
@@ -84,7 +89,9 @@ class TokenStorage {
   /// Access Token-i oxuyur (Əvvəlcə SecureStorage, tapılmazsa SharedPreferences)
   static Future<String?> getAccessToken() async {
     try {
-      final token = await _secureStorage.read(key: _keyAccessToken);
+      final token = await _secureStorage
+          .read(key: _keyAccessToken)
+          .timeout(_secureStorageTimeout);
       if (token != null && token.trim().isNotEmpty) {
         return token;
       }
@@ -97,7 +104,9 @@ class TokenStorage {
       final token = prefs.getString(_keyAccessToken);
       // Köhnə versiyadan gələn tokeni avtomatik SecureStorage-ə miqrasiya edirik
       if (token != null && token.isNotEmpty) {
-        await _secureStorage.write(key: _keyAccessToken, value: token);
+        await _secureStorage
+            .write(key: _keyAccessToken, value: token)
+            .timeout(_secureStorageTimeout);
       }
       return token;
     } catch (_) {
@@ -108,7 +117,9 @@ class TokenStorage {
   /// Refresh Token-i oxuyur
   static Future<String?> getRefreshToken() async {
     try {
-      final token = await _secureStorage.read(key: _keyRefreshToken);
+      final token = await _secureStorage
+          .read(key: _keyRefreshToken)
+          .timeout(_secureStorageTimeout);
       if (token != null && token.trim().isNotEmpty) {
         return token;
       }
@@ -120,7 +131,9 @@ class TokenStorage {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(_keyRefreshToken);
       if (token != null && token.isNotEmpty) {
-        await _secureStorage.write(key: _keyRefreshToken, value: token);
+        await _secureStorage
+            .write(key: _keyRefreshToken, value: token)
+            .timeout(_secureStorageTimeout);
       }
       return token;
     } catch (_) {
@@ -212,10 +225,9 @@ class TokenStorage {
   /// Serverdən gələn PIN kod mövcudluğu statusunu saxlayır
   static Future<void> setHasPinCode(bool hasPin) async {
     try {
-      await _secureStorage.write(
-        key: _keyHasPinCode,
-        value: hasPin ? 'true' : 'false',
-      );
+      await _secureStorage
+          .write(key: _keyHasPinCode, value: hasPin ? 'true' : 'false')
+          .timeout(_secureStorageTimeout);
     } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyHasPinCode, hasPin);
@@ -237,7 +249,9 @@ class TokenStorage {
   /// PIN kodun təyin edilib-edilmədiyini yoxlayır
   static Future<bool> hasPinCode() async {
     try {
-      final val = await _secureStorage.read(key: _keyHasPinCode);
+      final val = await _secureStorage
+          .read(key: _keyHasPinCode)
+          .timeout(_secureStorageTimeout);
       if (val != null) {
         return val == 'true';
       }
@@ -253,7 +267,9 @@ class TokenStorage {
   /// PIN kodu silir
   static Future<void> removePinCode() async {
     try {
-      await _secureStorage.delete(key: _keyPinCode);
+      await _secureStorage
+          .delete(key: _keyPinCode)
+          .timeout(_secureStorageTimeout);
     } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyPinCode);
@@ -262,7 +278,9 @@ class TokenStorage {
   /// Yeni hesabla giriş zamanı əvvəlki istifadəçiyə aid lokal profil/barkod məlumatlarını təmizləyir
   static Future<void> clearCachedUserProfileData() async {
     try {
-      await _secureStorage.delete(key: _keyUserBarcode);
+      await _secureStorage
+          .delete(key: _keyUserBarcode)
+          .timeout(_secureStorageTimeout);
     } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();

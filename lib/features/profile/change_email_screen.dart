@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
@@ -9,6 +8,7 @@ import 'package:loyallig_flutter/core/widgets/custom_input.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/auth/widgets/primary_button.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:loyallig_flutter/features/profile/widgets/profile_verification_widgets.dart';
 
 enum _ChangeEmailStage {
   verifyCurrentEmail,
@@ -34,162 +34,16 @@ class ChangeEmailScreen extends StatefulWidget {
     final effectiveEmail =
         (currentEmail ?? ProfileService.cachedProfile?.email ?? '').trim();
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        final bgColor = isDark ? const Color(0xFF1F1F1F) : Colors.white;
-        final cardBg =
-            isDark ? const Color(0xFF27272A) : const Color(0xFFF9FAFB);
-        final textColor =
-            isDark ? const Color(0xFFF9FAFB) : const Color(0xFF111827);
-        final secondaryTextColor =
-            isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
-        final borderColor = isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.black.withValues(alpha: 0.06);
-
-        return Dialog(
-          backgroundColor: bgColor,
-          elevation: 8,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: borderColor, width: 1),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: AppColors.base.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.mark_email_read_outlined,
-                      size: 30,
-                      color: AppColors.base,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    tr('change_email_confirm_dialog_title'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: textColor,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    tr('change_email_confirm_dialog_desc'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.5,
-                      color: secondaryTextColor,
-                    ),
-                  ),
-                  if (effectiveEmail.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.email_outlined,
-                            size: 16,
-                            color: AppColors.base,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              effectiveEmail,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: textColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.base,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: Text(
-                        tr('change_email_confirm_dialog_proceed'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      style: TextButton.styleFrom(
-                        foregroundColor: secondaryTextColor,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        tr('common_cancel'),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    final confirmed = await showProfileConfirmDialog(
+      context,
+      icon: Icons.mark_email_read_outlined,
+      title: tr('change_email_confirm_dialog_title'),
+      description: tr('change_email_confirm_dialog_desc'),
+      confirmLabel: tr('change_email_confirm_dialog_proceed'),
+      email: effectiveEmail,
     );
 
-    if (confirmed != true || !context.mounted) return null;
+    if (!confirmed || !context.mounted) return null;
 
     return Navigator.of(context).push<String>(
       SmoothPageRoute<String>(
@@ -209,11 +63,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
 
   final ProfileService _profileService = ProfileService();
   final TextEditingController _newEmailController = TextEditingController();
-  final List<TextEditingController> _otpControllers =
-      List.generate(6, (_) => TextEditingController());
-  final List<FocusNode> _otpFocusNodes = List.generate(6, (_) => FocusNode());
-  final List<FocusNode> _keyboardFocusNodes =
-      List.generate(6, (_) => FocusNode());
+  final OtpBoxesController _otp = OtpBoxesController();
 
   _ChangeEmailStage _stage = _ChangeEmailStage.verifyCurrentEmail;
   String _currentEmail = '';
@@ -267,15 +117,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
     _timer?.cancel();
     _newEmailController.removeListener(_onNewEmailTextChanged);
     _newEmailController.dispose();
-    for (final c in _otpControllers) {
-      c.dispose();
-    }
-    for (final f in _otpFocusNodes) {
-      f.dispose();
-    }
-    for (final f in _keyboardFocusNodes) {
-      f.dispose();
-    }
+    _otp.dispose();
     super.dispose();
   }
 
@@ -296,24 +138,17 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
     });
   }
 
-  String get _formattedTime {
-    final minutes = (_secondsRemaining ~/ 60).toString().padLeft(2, '0');
-    final seconds = (_secondsRemaining % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
+  void _clearOtpError() {
+    if (_errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
   }
 
-  String get _otpCode => _otpControllers.map((c) => c.text.trim()).join();
-
-  void _clearOtpBoxes({bool requestFirstFocus = true}) {
-    for (final c in _otpControllers) {
-      c.clear();
-    }
-    if (requestFirstFocus && mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _otpFocusNodes[0].requestFocus();
-        }
-      });
+  void _onOtpCompleted() {
+    if (_stage == _ChangeEmailStage.verifyCurrentEmail) {
+      _handleVerifyCurrentCode();
+    } else if (_stage == _ChangeEmailStage.confirmNewEmail) {
+      _handleConfirmNewEmail();
     }
   }
 
@@ -358,7 +193,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         _errorMessage = null;
       });
 
-      _clearOtpBoxes(requestFirstFocus: true);
+      _otp.clear(requestFirstFocus: true, isMounted: () => mounted);
       _startTimer();
 
       if (!isInitial) {
@@ -382,7 +217,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
   Future<void> _handleVerifyCurrentCode() async {
     if (_loading) return;
 
-    final code = _otpCode;
+    final code = _otp.code;
     if (code.length < 6) {
       setState(() => _errorMessage = tr('change_email_otp_incomplete'));
       return;
@@ -473,7 +308,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         _stage = _ChangeEmailStage.confirmNewEmail;
       });
 
-      _clearOtpBoxes(requestFirstFocus: true);
+      _otp.clear(requestFirstFocus: true, isMounted: () => mounted);
       _startTimer();
 
       if (isResend) {
@@ -497,7 +332,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
   Future<void> _handleConfirmNewEmail() async {
     if (_loading) return;
 
-    final code = _otpCode;
+    final code = _otp.code;
     if (code.length < 6) {
       setState(() => _errorMessage = tr('change_email_otp_incomplete'));
       return;
@@ -537,105 +372,6 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         _loading = false;
         _errorMessage = ProfileService.extractErrorMessage(e);
       });
-    }
-  }
-
-  void _applyPastedDigits(String rawText) {
-    final digits = rawText.replaceAll(RegExp(r'\D'), '');
-    if (digits.isEmpty) return;
-
-    if (_errorMessage != null) {
-      setState(() => _errorMessage = null);
-    }
-
-    final count = digits.length > 6 ? 6 : digits.length;
-    for (int i = 0; i < 6; i++) {
-      _otpControllers[i].text = i < count ? digits[i] : '';
-    }
-
-    if (count >= 6) {
-      _otpFocusNodes[5].unfocus();
-      if (_stage == _ChangeEmailStage.verifyCurrentEmail) {
-        _handleVerifyCurrentCode();
-      } else if (_stage == _ChangeEmailStage.confirmNewEmail) {
-        _handleConfirmNewEmail();
-      }
-    } else {
-      _otpFocusNodes[count].requestFocus();
-      _otpControllers[count].selection = TextSelection.collapsed(
-        offset: _otpControllers[count].text.length,
-      );
-    }
-  }
-
-  Future<void> _handleClipboardPaste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || text.isEmpty || !mounted) return;
-    _applyPastedDigits(text);
-  }
-
-  void _onDigitChanged(int index, String value) {
-    if (_errorMessage != null) {
-      setState(() => _errorMessage = null);
-    }
-
-    // İstifadəçi bütöv kodu yapışdırdıqda (Paste) və ya xanada artıq rəqəm olduqda
-    if (value.length > 1) {
-      final digits = value.replaceAll(RegExp(r'\D'), '');
-      if (digits.length > 2) {
-        final cleanDigits =
-            digits.length > 6 ? digits.substring(digits.length - 6) : digits;
-        _applyPastedDigits(cleanDigits);
-        return;
-      }
-
-      final lastDigit = digits.isNotEmpty ? digits[digits.length - 1] : '';
-      _otpControllers[index].text = lastDigit;
-      _otpControllers[index].selection =
-          TextSelection.collapsed(offset: lastDigit.length);
-      if (lastDigit.isNotEmpty) {
-        if (index < 5) {
-          _otpFocusNodes[index + 1].requestFocus();
-        } else {
-          _otpFocusNodes[index].unfocus();
-          if (_otpCode.length == 6) {
-            if (_stage == _ChangeEmailStage.verifyCurrentEmail) {
-              _handleVerifyCurrentCode();
-            } else if (_stage == _ChangeEmailStage.confirmNewEmail) {
-              _handleConfirmNewEmail();
-            }
-          }
-        }
-      }
-      return;
-    }
-
-    if (value.isNotEmpty) {
-      if (index < 5) {
-        _otpFocusNodes[index + 1].requestFocus();
-      } else {
-        _otpFocusNodes[index].unfocus();
-        if (_otpCode.length == 6) {
-          if (_stage == _ChangeEmailStage.verifyCurrentEmail) {
-            _handleVerifyCurrentCode();
-          } else if (_stage == _ChangeEmailStage.confirmNewEmail) {
-            _handleConfirmNewEmail();
-          }
-        }
-      }
-    } else if (index > 0) {
-      _otpFocusNodes[index - 1].requestFocus();
-    }
-  }
-
-  void _onKeyDown(int index, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.backspace) {
-      if (_otpControllers[index].text.isEmpty && index > 0) {
-        _otpFocusNodes[index - 1].requestFocus();
-        _otpControllers[index - 1].clear();
-      }
     }
   }
 
@@ -878,7 +614,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         padding: const EdgeInsets.only(top: 32),
         child: Column(
           children: [
-            _buildStageHeaderIcon(Icons.mark_email_unread_rounded),
+            const ProfileStageHeaderIcon(icon: Icons.mark_email_unread_rounded),
             const SizedBox(height: 16),
             Text(
               tr('change_email_step1_title'),
@@ -890,7 +626,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            _buildErrorBanner(_errorMessage!),
+            ProfileErrorBanner(message: _errorMessage!),
             const SizedBox(height: 16),
             PrimaryButton(
               label: tr('change_email_send_code_btn'),
@@ -903,13 +639,11 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
       );
     }
 
-    final isTimerActive = _secondsRemaining > 0;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(height: 12),
-        _buildStageHeaderIcon(Icons.mark_email_read_outlined),
+        const ProfileStageHeaderIcon(icon: Icons.mark_email_read_outlined),
         const SizedBox(height: 16),
         Text(
           tr('change_email_step1_title'),
@@ -932,7 +666,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         ),
         if (_currentEmail.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _buildEmailPill(
+          ProfileEmailPill(
             email: _currentEmail,
             cardBg: cardBg,
             borderColor: borderColor,
@@ -940,12 +674,32 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           ),
         ],
         const SizedBox(height: 28),
-        _buildOtpBoxes(isDark: isDark, textColor: textColor),
+        ProfileOtpBoxes(
+          controllers: _otp.controllers,
+          focusNodes: _otp.focusNodes,
+          keyboardFocusNodes: _otp.keyboardFocusNodes,
+          hasError: _errorMessage != null && _errorMessage!.trim().isNotEmpty,
+          onDigitChanged: (index, val) => _otp.onDigitChanged(
+            index,
+            val,
+            onClearError: _clearOtpError,
+            onCompleted: _onOtpCompleted,
+          ),
+          onKeyDown: _otp.onKeyDown,
+          onPaste: () => unawaited(
+            _otp.handleClipboardPaste(
+              isMounted: () => mounted,
+              onClearError: _clearOtpError,
+              onCompleted: _onOtpCompleted,
+            ),
+          ),
+        ),
         const SizedBox(height: 20),
         if (_errorMessage != null && _errorMessage!.trim().isNotEmpty)
-          _buildErrorBanner(_errorMessage!),
-        _buildTimerAndResend(
-          isTimerActive: isTimerActive,
+          ProfileErrorBanner(message: _errorMessage!),
+        ProfileOtpTimerResend(
+          secondsRemaining: _secondsRemaining,
+          resending: _resending,
           onResend: () => _sendCurrentCode(isInitial: false),
         ),
         const SizedBox(height: 32),
@@ -970,7 +724,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(height: 12),
-        _buildStageHeaderIcon(Icons.alternate_email_rounded),
+        const ProfileStageHeaderIcon(icon: Icons.alternate_email_rounded),
         const SizedBox(height: 16),
         Text(
           tr('change_email_step2_title'),
@@ -1005,7 +759,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           marginBottom: 16,
         ),
         if (_errorMessage != null && _errorMessage!.trim().isNotEmpty)
-          _buildErrorBanner(_errorMessage!),
+          ProfileErrorBanner(message: _errorMessage!),
         const SizedBox(height: 16),
         PrimaryButton(
           label: _loading
@@ -1027,13 +781,11 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
     required Color secondaryTextColor,
     required Color borderColor,
   }) {
-    final isTimerActive = _secondsRemaining > 0;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(height: 12),
-        _buildStageHeaderIcon(Icons.verified_user_outlined),
+        const ProfileStageHeaderIcon(icon: Icons.verified_user_outlined),
         const SizedBox(height: 16),
         Text(
           tr('change_email_step3_title'),
@@ -1055,7 +807,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        _buildEmailPill(
+        ProfileEmailPill(
           email: _newEmail,
           cardBg: cardBg,
           borderColor: borderColor,
@@ -1070,12 +822,32 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                 },
         ),
         const SizedBox(height: 28),
-        _buildOtpBoxes(isDark: isDark, textColor: textColor),
+        ProfileOtpBoxes(
+          controllers: _otp.controllers,
+          focusNodes: _otp.focusNodes,
+          keyboardFocusNodes: _otp.keyboardFocusNodes,
+          hasError: _errorMessage != null && _errorMessage!.trim().isNotEmpty,
+          onDigitChanged: (index, val) => _otp.onDigitChanged(
+            index,
+            val,
+            onClearError: _clearOtpError,
+            onCompleted: _onOtpCompleted,
+          ),
+          onKeyDown: _otp.onKeyDown,
+          onPaste: () => unawaited(
+            _otp.handleClipboardPaste(
+              isMounted: () => mounted,
+              onClearError: _clearOtpError,
+              onCompleted: _onOtpCompleted,
+            ),
+          ),
+        ),
         const SizedBox(height: 20),
         if (_errorMessage != null && _errorMessage!.trim().isNotEmpty)
-          _buildErrorBanner(_errorMessage!),
-        _buildTimerAndResend(
-          isTimerActive: isTimerActive,
+          ProfileErrorBanner(message: _errorMessage!),
+        ProfileOtpTimerResend(
+          secondsRemaining: _secondsRemaining,
+          resending: _resending,
           onResend: () => _handleSendNewCode(isResend: true),
         ),
         const SizedBox(height: 32),
@@ -1086,233 +858,6 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           onPressed: _loading ? () {} : _handleConfirmNewEmail,
           height: 52,
           borderRadius: 14,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStageHeaderIcon(IconData icon) {
-    return Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(
-        color: AppColors.base.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Icon(
-        icon,
-        color: AppColors.base,
-        size: 32,
-      ),
-    );
-  }
-
-  Widget _buildEmailPill({
-    required String email,
-    required Color cardBg,
-    required Color borderColor,
-    required Color textColor,
-    VoidCallback? onEditTap,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.email_outlined,
-            size: 16,
-            color: AppColors.base,
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              email,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: textColor,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (onEditTap != null) ...[
-            const SizedBox(width: 10),
-            GestureDetector(
-              onTap: onEditTap,
-              child: Text(
-                tr('change_email_edit_new'),
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.base,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOtpBoxes({
-    required bool isDark,
-    required Color textColor,
-  }) {
-    final hasError = _errorMessage != null && _errorMessage!.trim().isNotEmpty;
-    return Actions(
-      actions: <Type, Action<Intent>>{
-        PasteTextIntent: CallbackAction<PasteTextIntent>(
-          onInvoke: (intent) {
-            _handleClipboardPaste();
-            return null;
-          },
-        ),
-      },
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: List.generate(6, (index) {
-          return SizedBox(
-            width: 48,
-            height: 56,
-            child: KeyboardListener(
-              focusNode: _keyboardFocusNodes[index],
-              onKeyEvent: (event) => _onKeyDown(index, event),
-              child: TextField(
-                controller: _otpControllers[index],
-                focusNode: _otpFocusNodes[index],
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                cursorColor: AppColors.base,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                decoration: InputDecoration(
-                  counterText: '',
-                  filled: true,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  fillColor: isDark
-                      ? AppColors.darkInputBackground
-                      : AppColors.inputBackground,
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: hasError
-                          ? AppColors.error
-                          : (isDark ? AppColors.darkBorder : AppColors.border),
-                      width: hasError ? 1.5 : 1,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: hasError ? AppColors.error : AppColors.base,
-                      width: 1.8,
-                    ),
-                  ),
-                ),
-                onChanged: (val) => _onDigitChanged(index, val),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  Widget _buildErrorBanner(String message) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEE2E2),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFCA5A5)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 2),
-            child: Icon(
-              Icons.error_outline,
-              color: Color(0xFFDC2626),
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                color: Color(0xFFDC2626),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTimerAndResend({
-    required bool isTimerActive,
-    required VoidCallback onResend,
-  }) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.timer_outlined,
-              size: 18,
-              color: isTimerActive ? AppColors.base : AppColors.secondaryText,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              _formattedTime,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isTimerActive ? AppColors.base : AppColors.secondaryText,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        GestureDetector(
-          onTap: (isTimerActive || _resending) ? null : onResend,
-          child: Text(
-            _resending
-                ? tr('change_email_sending')
-                : (isTimerActive
-                    ? tr('change_email_wait_timer')
-                    : tr('change_email_resend')),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: isTimerActive ? AppColors.secondaryText : AppColors.base,
-              decoration: isTimerActive
-                  ? TextDecoration.none
-                  : TextDecoration.underline,
-            ),
-          ),
         ),
       ],
     );

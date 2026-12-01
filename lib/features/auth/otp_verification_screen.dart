@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:dio/dio.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
@@ -7,16 +7,11 @@ import 'package:loyallig_flutter/core/utils/device_helper.dart';
 import 'package:loyallig_flutter/features/auth/models/register_request.dart';
 import 'package:loyallig_flutter/features/auth/models/send_register_code_request.dart';
 import 'package:loyallig_flutter/features/auth/services/auth_service.dart';
-import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/features/auth/utils/social_auth_helper.dart';
 import 'package:loyallig_flutter/features/auth/widgets/primary_button.dart';
-import 'package:loyallig_flutter/features/main/main_screen.dart';
-import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
-  const OtpVerificationScreen({
-    required this.registerData,
-    super.key,
-  });
+  const OtpVerificationScreen({required this.registerData, super.key});
 
   final SendRegisterCodeRequest registerData;
 
@@ -27,11 +22,15 @@ class OtpVerificationScreen extends StatefulWidget {
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   static const int _initialCountdownSeconds = 300; // 5 dəqiqə = 300 saniyə
 
-  final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    6,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
-  final List<FocusNode> _keyboardFocusNodes =
-      List.generate(6, (_) => FocusNode());
+  final List<FocusNode> _keyboardFocusNodes = List.generate(
+    6,
+    (_) => FocusNode(),
+  );
 
   final _authService = AuthService();
   Timer? _timer;
@@ -124,16 +123,18 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (value.length > 1) {
       final digits = value.replaceAll(RegExp(r'\D'), '');
       if (digits.length > 2) {
-        final cleanDigits =
-            digits.length > 6 ? digits.substring(digits.length - 6) : digits;
+        final cleanDigits = digits.length > 6
+            ? digits.substring(digits.length - 6)
+            : digits;
         _applyPastedDigits(cleanDigits);
         return;
       }
 
       final lastDigit = digits.isNotEmpty ? digits[digits.length - 1] : '';
       _controllers[index].text = lastDigit;
-      _controllers[index].selection =
-          TextSelection.collapsed(offset: lastDigit.length);
+      _controllers[index].selection = TextSelection.collapsed(
+        offset: lastDigit.length,
+      );
       if (lastDigit.isNotEmpty) {
         if (index < 5) {
           _focusNodes[index + 1].requestFocus();
@@ -192,7 +193,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       final deviceName = await DeviceHelper.getDeviceName();
 
       // Təsdiq kodu və qeydiyyat məlumatları birbaşa /api/Auth/register-ə göndərilir
-      await _authService.register(
+      final session = await _authService.register(
         RegisterRequest(
           email: widget.registerData.email,
           password: widget.registerData.password,
@@ -208,73 +209,15 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
 
-      final hasPin = await TokenStorage.hasPinCode();
-      if (!mounted) return;
-
-      if (hasPin) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(builder: (_) => const MainScreen()),
-          (route) => false,
-        );
-      } else {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(
-            builder: (_) => const PinCodeSettingsScreen(
-              showHeader: false,
-              isMandatorySetup: true,
-            ),
-          ),
-          (route) => false,
-        );
-      }
+      SocialAuthHelper.navigateAfterAuth(context, session: session);
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
 
-      String errorMsg = 'Təsdiqləmə zamanı xəta baş verdi.';
-      if (e is DioException) {
-        if (e.response?.data != null) {
-          final data = e.response?.data;
-          if (data is Map) {
-            final rawError = data['errorMessage']?.toString() ??
-                data['message']?.toString() ??
-                data['title']?.toString();
-            if (rawError != null && rawError.trim().isNotEmpty) {
-              errorMsg = rawError.trim();
-            }
-
-            // Backend validation errors (məsələn: { errors: { ... } } və ya { errors: [ ... ] })
-            if (data['errors'] != null) {
-              final errors = data['errors'];
-              if (errors is List && errors.isNotEmpty) {
-                errorMsg = errors.join('\n');
-              } else if (errors is Map && errors.isNotEmpty) {
-                final messages = <String>[];
-                for (final val in errors.values) {
-                  if (val is List) {
-                    messages.addAll(val.map((item) => item.toString()));
-                  } else {
-                    messages.add(val.toString());
-                  }
-                }
-                if (messages.isNotEmpty) {
-                  errorMsg = messages.join('\n');
-                }
-              }
-            }
-          } else if (data is String && data.trim().isNotEmpty) {
-            errorMsg = data.trim();
-          }
-        } else if (e.type == DioExceptionType.connectionTimeout ||
-            e.type == DioExceptionType.connectionError) {
-          errorMsg = 'Serverlə əlaqə qurula bilmədi (Şəbəkə xətası).';
-        }
-      }
-
-      if (errorMsg.trim().isEmpty) {
-        errorMsg = 'Kod yanlışdır və ya xəta baş verdi.';
-      }
-
+      final errorMsg = SocialAuthHelper.extractErrorMessage(
+        e,
+        fallbackMessage: 'Kod yanlışdır və ya xəta baş verdi.',
+      );
       setState(() => _errorMessage = errorMsg);
     }
   }
@@ -311,10 +254,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       if (!mounted) return;
       setState(() => _resending = false);
 
-      String errorMsg = 'Kodu yenidən göndərərkən xəta baş verdi.';
-      if (e is DioException && e.response?.data is Map) {
-        errorMsg = e.response?.data['errorMessage']?.toString() ?? errorMsg;
-      }
+      final errorMsg = SocialAuthHelper.extractErrorMessage(
+        e,
+        fallbackMessage: 'Kodu yenidən göndərərkən xəta baş verdi.',
+      );
       setState(() => _errorMessage = errorMsg);
     }
   }
@@ -326,8 +269,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final isTimerActive = _secondsRemaining > 0;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.background,
+      backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -405,8 +347,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             counterText: '',
                             filled: true,
                             isDense: true,
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 12),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
                             fillColor: isDark
                                 ? AppColors.darkInputBackground
                                 : AppColors.inputBackground,
@@ -416,8 +359,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 color: hasError
                                     ? AppColors.error
                                     : (isDark
-                                        ? AppColors.darkBorder
-                                        : AppColors.border),
+                                          ? AppColors.darkBorder
+                                          : AppColors.border),
                                 width: hasError ? 1.5 : 1,
                               ),
                             ),
@@ -444,8 +387,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               if (_errorMessage != null && _errorMessage!.trim().isNotEmpty)
                 Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFEE2E2),
@@ -457,8 +402,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     children: [
                       const Padding(
                         padding: EdgeInsets.only(top: 2),
-                        child: Icon(Icons.error_outline,
-                            color: Color(0xFFDC2626), size: 18),
+                        child: Icon(
+                          Icons.error_outline,
+                          color: Color(0xFFDC2626),
+                          size: 18,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -509,8 +457,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   _resending
                       ? 'Göndərilir...'
                       : (isTimerActive
-                          ? 'Kodu yenidən göndərmək üçün taymeri gözləyin'
-                          : 'Kodu yenidən göndər'),
+                            ? 'Kodu yenidən göndərmək üçün taymeri gözləyin'
+                            : 'Kodu yenidən göndər'),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
