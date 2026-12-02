@@ -821,10 +821,16 @@ class SupportChatHubService {
   /// Əlaqəni kəsmək
   Future<void> stop() async {
     try {
-      if (_activeConversationId != null) {
-        await leaveConversation(_activeConversationId!);
+      if (_activeConversationId != null && isConnected) {
+        await leaveConversation(_activeConversationId!).timeout(
+          const Duration(milliseconds: 400),
+          onTimeout: () => false,
+        );
       }
-      await _hubConnection?.stop();
+      await _hubConnection?.stop().timeout(
+            const Duration(milliseconds: 400),
+            onTimeout: () {},
+          );
     } catch (_) {
     } finally {
       _hubConnection = null;

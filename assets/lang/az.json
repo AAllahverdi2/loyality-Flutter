@@ -259,6 +259,12 @@
   "auth_login_failed": "Giriş zamanı xəta baş verdi.",
   "auth_login_invalid_creds": "Giriş məlumatları yanlışdır.",
   "auth_network_error": "Serverlə əlaqə qurula bilmədi (Şəbəkə xətası).",
+  "auth_continue_button": "Davam et",
+  "auth_login_otp_title": "Təsdiq kodu ilə giriş",
+  "auth_login_otp_desc_provider": "Bu hesab {provider} ilə yaradılıb. Daxil olmaq üçün e-poçt ünvanınıza göndərilən 6 rəqəmli kodu daxil edin:",
+  "auth_login_otp_desc_generic": "Daxil olmaq üçün e-poçt ünvanınıza göndərilən 6 rəqəmli təsdiq kodunu daxil edin:",
+  "auth_login_otp_verify_btn": "Təsdiqlə və daxil ol",
+  "auth_login_otp_sent": "Yeni təsdiq kodu e-poçt ünvanınıza göndərildi.",
 
   "auth_register_title": "Qeydiyyat",
   "auth_first_name_label": "Ad",
@@ -276,6 +282,7 @@
   "auth_passwords_not_match": "Şifrələr eyni deyil.",
   "auth_register_failed": "Qeydiyyat zamanı xəta baş verdi.",
   "auth_google_auth_failed": "Google ilə giriş zamanı xəta baş verdi.",
+  "auth_sign_in_timeout": "Giriş vaxtında tamamlanmadı. Zəhmət olmasa yenidən cəhd edin.",
   "auth_apple_auth_failed": "Apple ilə giriş zamanı xəta baş verdi.",
   "auth_apple_not_available": "Apple ilə giriş yalnız dəstəklənən Apple cihazlarında aktivdir.",
 
@@ -520,5 +527,20 @@
   "notifications_filter_unread": "Oxunmamış",
   "notifications_filter_empty": "Bu kateqoriyada bildiriş yoxdur",
   "notifications_show_all": "Hamısını göstər",
-  "notifications_earlier": "Daha əvvəl"
+  "notifications_earlier": "Daha əvvəl",
+
+  "delete_account_button": "Hesabı sil",
+  "delete_account_title": "Hesabı sil",
+  "delete_account_security_subtitle": "Hesabınızı deaktiv edin",
+  "delete_account_confirm_title": "Hesabı silmək istədiyinizə əminsiniz?",
+  "delete_account_confirm_desc": "Təsdiqlədiyiniz halda e-poçt ünvanınıza 6 rəqəmli kod göndəriləcək. Hesabınız deaktiv edilərək bütün sessiyalardan çıxış olunacaq və 30 gün sonra tam silinəcək.",
+  "delete_account_confirm_proceed": "Bəli, kod göndər",
+  "delete_account_sending_code": "E-poçt ünvanınıza təsdiq kodu göndərilir...",
+  "delete_account_otp_title": "Hesabın silinməsini təsdiqləyin",
+  "delete_account_otp_desc": "Hesabınızın deaktiv edilməsini təsdiqləmək üçün e-poçt ünvanınıza göndərilən 6 rəqəmli kodu daxil edin:",
+  "delete_account_grace_note": "30 gün ərzində yenidən daxil olsanız hesabınız avtomatik bərpa olunacaq. 30 gün keçdikdən sonra hesab tam silinəcək.",
+  "delete_account_confirm_btn": "Hesabı silməyi təsdiqlə",
+  "delete_account_deleting": "Silinir...",
+  "delete_account_success": "Hesabınız deaktiv edildi. 30 gün sonra tam silinəcək.",
+  "auth_account_pending_deletion": "Bu hesab silinmə gözləməsindədir (30 gün). Bərpa etmək üçün 'Daxil ol' bölməsindən giriş edin."
 }

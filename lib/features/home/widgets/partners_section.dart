@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/features/partners/models/partner.dart';
 import 'package:loyallig_flutter/features/partners/services/partners_service.dart';
 
@@ -218,26 +219,28 @@ class _PartnersSectionState extends State<PartnersSection> {
                               child: (imageUrl != null && imageUrl.isNotEmpty)
                                   ? ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
-                                      child: Image.network(
-                                        imageUrl,
+                                      child: RemoteImage(
+                                        url: imageUrl,
+                                        fileName: partner.fileName,
                                         headers: ApiClient.instance.authHeaders,
+                                        width: double.infinity,
+                                        height: double.infinity,
                                         fit: BoxFit.contain,
-                                        errorBuilder: (context, error, stackTrace) =>
-                                            _buildFallback(partner, textColor, isDark),
-                                        loadingBuilder:
-                                            (context, child, loadingProgress) {
-                                          if (loadingProgress == null) return child;
-                                          return Center(
-                                            child: SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: AppColors.base,
-                                              ),
+                                        errorBuilder: (_) => _buildFallback(
+                                          partner,
+                                          textColor,
+                                          isDark,
+                                        ),
+                                        loadingBuilder: (_) => const Center(
+                                          child: SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.base,
                                             ),
-                                          );
-                                        },
+                                          ),
+                                        ),
                                       ),
                                     )
                                   : _buildFallback(partner, textColor, isDark),

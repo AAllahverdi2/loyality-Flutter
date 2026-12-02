@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/skeleton.dart';
 import 'package:loyallig_flutter/features/home/models/app_banner.dart';
 import 'package:loyallig_flutter/features/home/services/banner_service.dart';
@@ -294,33 +295,30 @@ class _CampaignSliderState extends State<CampaignSlider> {
                             children: [
                               // 1. Arxa plan şəkli
                               if (imageUrl != null && imageUrl.isNotEmpty)
-                                Image.network(
-                                  imageUrl,
+                                RemoteImage(
+                                  url: imageUrl,
+                                  fileName: banner.fileName,
                                   headers: ApiClient.instance.authHeaders,
                                   width: double.infinity,
                                   height: 195,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) =>
+                                  errorBuilder: (_) =>
                                       _buildFallbackBackground(isDark),
-                                  loadingBuilder:
-                                      (context, child, loadingProgress) {
-                                    if (loadingProgress == null) return child;
-                                    return Container(
-                                      color: isDark
-                                          ? const Color(0xFF1F1F1F)
-                                          : const Color(0xFFF3F4F6),
-                                      child: Center(
-                                        child: SizedBox(
-                                          width: 24,
-                                          height: 24,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: AppColors.base,
-                                          ),
+                                  loadingBuilder: (_) => Container(
+                                    color: isDark
+                                        ? const Color(0xFF1F1F1F)
+                                        : const Color(0xFFF3F4F6),
+                                    child: const Center(
+                                      child: SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.base,
                                         ),
                                       ),
-                                    );
-                                  },
+                                    ),
+                                  ),
                                 )
                               else
                                 _buildFallbackBackground(isDark),

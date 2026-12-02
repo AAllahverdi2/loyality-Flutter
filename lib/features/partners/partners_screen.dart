@@ -5,6 +5,7 @@ import 'package:loyallig_flutter/core/network/api_client.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
 import 'package:loyallig_flutter/core/widgets/app_bottom_nav.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/skeleton.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/favorites/partner_detail_screen.dart';
@@ -681,27 +682,28 @@ class _PartnerCard extends StatelessWidget {
                           widthFactor: 0.78,
                           heightFactor: 0.78,
                           child: (imageUrl != null && imageUrl.isNotEmpty)
-                              ? Image.network(
-                                  imageUrl,
+                              ? RemoteImage(
+                                  url: imageUrl,
+                                  fileName: partner.fileName,
                                   headers: ApiClient.instance.authHeaders,
+                                  width: double.infinity,
+                                  height: double.infinity,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      _buildFallback(
-                                          partner, textColor, isDark),
-                                  loadingBuilder:
-                                      (context, child, loadingProgress) {
-                                    if (loadingProgress == null) return child;
-                                    return Center(
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AppColors.base,
-                                        ),
+                                  errorBuilder: (_) => _buildFallback(
+                                    partner,
+                                    textColor,
+                                    isDark,
+                                  ),
+                                  loadingBuilder: (_) => const Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.base,
                                       ),
-                                    );
-                                  },
+                                    ),
+                                  ),
                                 )
                               : _buildFallback(partner, textColor, isDark),
                         ),

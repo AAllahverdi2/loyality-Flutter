@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 
 class UserCard extends StatelessWidget {
   const UserCard({
@@ -7,6 +8,7 @@ class UserCard extends StatelessWidget {
     this.role = '',
     this.status = 'Standart Üzv',
     this.avatarUrl,
+    this.avatarFileName,
     this.onEditTap,
     super.key,
   });
@@ -15,6 +17,7 @@ class UserCard extends StatelessWidget {
   final String role;
   final String status;
   final String? avatarUrl;
+  final String? avatarFileName;
   final VoidCallback? onEditTap;
 
   @override
@@ -51,12 +54,14 @@ class UserCard extends StatelessWidget {
                 ),
                 child: ClipOval(
                   child: (avatarUrl != null && avatarUrl!.isNotEmpty)
-                      ? Image.network(
-                          avatarUrl!,
+                      ? RemoteImage(
+                          url: avatarUrl!,
+                          fileName: avatarFileName,
                           headers: ApiClient.instance.authHeaders,
+                          width: 100,
+                          height: 100,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
+                          errorBuilder: (_) => Container(
                             color: isDark
                                 ? const Color(0xFF27272A)
                                 : const Color(0xFFE5E7EB),
@@ -68,7 +73,7 @@ class UserCard extends StatelessWidget {
                                   : const Color(0xFF9CA3AF),
                             ),
                           ),
-                        )       
+                        )
                       : Container(
                           color: isDark
                               ? const Color(0xFF27272A)

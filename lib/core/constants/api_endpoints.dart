@@ -1,12 +1,13 @@
 class ApiEndpoints {
-  static const String baseUrl = 'http://192.168.100.173';
-  // static const String baseUrl = 'https://apiloyalty.azeraholding.az';
+  // static const String baseUrl = 'http://192.168.100.173';
+  static const String baseUrl = 'https://apiloyalty.azeraholding.az';
   // static const String baseUrl = 'http://192.168.141.2';
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
 
   static const String login = '/api/Auth/login';
+  static const String loginInitiate = '/api/Auth/login/initiate';
   static const String googleLogin = '/api/Auth/google-login';
   static const String appleLogin = '/api/auth/apple-login';
   static const String register = '/api/Auth/register';
@@ -27,6 +28,9 @@ class ApiEndpoints {
 
   static const String myProfile = '/api/Users/myProfile';
   static const String updateProfile = '/api/Users/myProfile/update';
+  static const String deleteProfileSendCode =
+      '/api/Users/myProfile/delete/sendCode';
+  static const String deleteProfile = '/api/Users/myProfile';
   static const String myBarcode = '/api/Users/myBarcode';
   static const String userProfile = '/api/Users/myProfile';
   static const String setMyPinCode = '/api/Users/myPinCode/set';

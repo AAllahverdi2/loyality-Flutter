@@ -5,7 +5,6 @@ import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
-import 'package:loyallig_flutter/features/notifications/notifications_screen.dart';
 import 'package:loyallig_flutter/features/notifications/services/notifications_store.dart';
 import 'package:loyallig_flutter/features/profile/widgets/language_bottom_sheet.dart';
 import 'package:loyallig_flutter/features/profile/widgets/profile_header.dart';
@@ -209,6 +208,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ? tr('home_premium_member')
                     : tr('home_standard_member'),
                 avatarUrl: _profile?.avatarUrl,
+                avatarFileName: _profile?.avatarFileName,
                 onEditTap: () {
                   Navigator.of(context).push(
                     SmoothPageRoute<void>(
@@ -242,23 +242,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           builder: (_) => SecurityScreen(profile: _profile),
                         ),
                       ).then((_) => _loadProfile());
-                    },
-                  ),
-                  ListenableBuilder(
-                    listenable: NotificationsStore.instance,
-                    builder: (context, _) {
-                      return ProfileItem(
-                        icon: Icons.notifications_none_rounded,
-                        title: tr('profile_notifications'),
-                        showBadge: NotificationsStore.instance.hasUnread,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            SmoothPageRoute<void>(
-                              builder: (_) => const NotificationsScreen(),
-                            ),
-                          );
-                        },
-                      );
                     },
                   ),
                 ],
@@ -367,7 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
               // Version Text
               Center(

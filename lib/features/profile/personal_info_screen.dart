@@ -9,6 +9,7 @@ import 'package:loyallig_flutter/core/network/api_client.dart';
 import 'package:loyallig_flutter/core/services/biometric_service.dart';
 import 'package:loyallig_flutter/core/widgets/custom_input.dart';
 import 'package:loyallig_flutter/core/widgets/app_date_picker_dialog.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/auth/widgets/primary_button.dart';
 import 'package:loyallig_flutter/features/profile/change_email_screen.dart';
@@ -942,14 +943,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
         : widget.profile?.avatarUrl;
 
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
-      return Image.network(
-        avatarUrl,
+      return RemoteImage(
+        url: avatarUrl,
+        fileName: widget.profile?.avatarFileName,
         headers: ApiClient.instance.authHeaders,
         fit: BoxFit.cover,
         width: 100,
         height: 100,
-        errorBuilder: (context, error, stackTrace) =>
-            _buildPlaceholderAvatar(isDark),
+        errorBuilder: (_) => _buildPlaceholderAvatar(isDark),
       );
     }
 
