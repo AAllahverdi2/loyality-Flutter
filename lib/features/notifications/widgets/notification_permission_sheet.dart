@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
+import 'package:loyallig_flutter/core/widgets/prompt_bottom_sheet_shell.dart';
 import 'package:loyallig_flutter/features/auth/widgets/primary_button.dart';
 import 'package:loyallig_flutter/features/notifications/services/notification_permission_service.dart';
 import 'package:loyallig_flutter/features/notifications/services/notifications_store.dart';
@@ -10,6 +12,7 @@ class NotificationPermissionSheet extends StatefulWidget {
 
   static Future<void> show(BuildContext context) async {
     if (!context.mounted) return;
+    dismissKeyboard();
     await showModalBottomSheet<void>(
       context: context,
       isDismissible: false,
@@ -60,41 +63,14 @@ class _NotificationPermissionSheetState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final textColor = isDark ? Colors.white : const Color(0xFF111827);
     final secondaryTextColor =
         isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        MediaQuery.paddingOf(context).bottom + 20,
-      ),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.15),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
+    return PromptBottomSheetShell(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 40,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 24),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF333333) : const Color(0xFFE5E7EB),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
           Container(
             width: 76,
             height: 76,

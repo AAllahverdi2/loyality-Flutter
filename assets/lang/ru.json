@@ -404,6 +404,7 @@
   "chat_header_title": "Поддержка Azera",
   "chat_status_closed": "Чат закрыт",
   "chat_status_typing": "Оператор печатает...",
+  "chat_typing_label": "Оператор печатает",
   "chat_status_online": "Онлайн",
   "chat_status_connecting": "Подключение...",
   "chat_status_offline": "Офлайн",

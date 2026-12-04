@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/core/widgets/app_bottom_nav.dart';
 import 'package:loyallig_flutter/features/auth/widgets/biometric_prompt_sheet.dart';
 import 'package:loyallig_flutter/features/chat/services/support_conversations_store.dart';
@@ -93,10 +94,12 @@ class _MainScreenState extends State<MainScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      dismissKeyboard();
       await BiometricPromptSheet.showIfEligible(context);
       if (!mounted) return;
       await Future<void>.delayed(const Duration(milliseconds: 250));
       if (!mounted) return;
+      dismissKeyboard();
       final needsFallbackSheet = await NotificationsStore.instance
           .handleFirstLoginNotificationPermission();
       if (needsFallbackSheet && mounted) {

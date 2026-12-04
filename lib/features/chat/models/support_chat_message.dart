@@ -36,12 +36,19 @@ class SupportChatMessage {
   /// Mesajın qarşı tərəfdən oxunub-oxunmadığı (seenAt !== null -> iki mavi xətt)
   bool get isSeen => seenAt != null || isRead;
 
-  /// Sistem bildirişi mesajı olub-olmadığı (məs: "Operator təyin edildi. Operator: ...")
-  bool get isSystemMessage {
-    final s = (sender ?? '').trim().toLowerCase();
-    final sn = (senderName ?? '').trim().toLowerCase();
+  static bool _hasSystemMetadata({
+    required String sender,
+    required String senderName,
+    required String messageType,
+    bool isExplicitSystemFlag = false,
+    int? senderTypeCode,
+  }) {
+    final s = sender.trim().toLowerCase();
+    final sn = senderName.trim().toLowerCase();
     final mt = messageType.trim().toLowerCase();
-    if (s == 'system' ||
+    return isExplicitSystemFlag ||
+        senderTypeCode == 3 ||
+        s == 'system' ||
         s == 'systemmessage' ||
         s == 'bot' ||
         s == '3' ||
@@ -51,20 +58,29 @@ class SupportChatMessage {
         mt == 'systemmessage' ||
         mt == 'info' ||
         mt == 'event' ||
-        mt == 'notification') {
+        mt == 'notification';
+  }
+
+  static bool _hasSystemContent(String content) {
+    final c = content.trim().toLowerCase();
+    return c.startsWith('operator təyin edildi') ||
+        c.startsWith('operator teyin edildi') ||
+        c.startsWith('operator assigned') ||
+        c.startsWith('оператор назначен') ||
+        c.contains('operator təyin edildi');
+  }
+
+  /// Sistem bildirişi mesajı olub-olmadığı (məs: "Operator təyin edildi. Operator: ...")
+  bool get isSystemMessage {
+    if (_hasSystemMetadata(
+      sender: sender ?? '',
+      senderName: senderName ?? '',
+      messageType: messageType,
+    )) {
       return true;
     }
 
-    final c = content.trim().toLowerCase();
-    if (!isUser &&
-        (c.startsWith('operator təyin edildi') ||
-            c.startsWith('operator teyin edildi') ||
-            c.startsWith('operator assigned') ||
-            c.startsWith('оператор назначен') ||
-            c.contains('operator təyin edildi'))) {
-      return true;
-    }
-    return false;
+    return !isUser && _hasSystemContent(content);
   }
 
   factory SupportChatMessage.fromJson(
@@ -90,6 +106,15 @@ class SupportChatMessage {
             .toString()
             .trim();
     final senderLower = rawSender.toLowerCase();
+    final rawSenderName =
+        (json['operatorName'] ?? json['senderName'] ?? json['senderTypeName'])
+            ?.toString();
+    final rawMessageType = json['messageType']?.toString() ?? 'Text';
+    final contentStr =
+        json['content']?.toString() ??
+        json['text']?.toString() ??
+        json['message']?.toString() ??
+        '';
 
     final rawSenderUserId =
         (json['senderUserId'] ?? json['senderId'] ?? json['authorId'])
@@ -106,8 +131,7 @@ class SupportChatMessage {
     final differsFromCurrentUser =
         hasKnownCurrentUser && !matchesCurrentUser;
 
-    final isCustomer =
-        matchesCurrentUser ||
+    final isExplicitCustomerFlag =
         senderTypeCode == 1 ||
         json['isFromUser'] == true ||
         json['isFromCustomer'] == true ||
@@ -122,7 +146,24 @@ class SupportChatMessage {
         senderLower == 'mobileuser' ||
         senderLower == 'me';
 
+    final isSystemMetadata = _hasSystemMetadata(
+      sender: rawSender,
+      senderName: rawSenderName ?? '',
+      messageType: rawMessageType,
+      isExplicitSystemFlag: json['isSystem'] == true,
+      senderTypeCode: senderTypeCode,
+    );
+    final isImplicitSystem =
+        !matchesCurrentUser &&
+        !isExplicitCustomerFlag &&
+        _hasSystemContent(contentStr);
+    final isSystem = isSystemMetadata || isImplicitSystem;
+
+    final isCustomer =
+        !isSystem && (matchesCurrentUser || isExplicitCustomerFlag);
+
     final isOperator =
+        isSystem ||
         differsFromCurrentUser ||
         senderTypeCode == 2 ||
         senderTypeCode == 3 ||
@@ -147,7 +188,7 @@ class SupportChatMessage {
         json['messageType']?.toString().toLowerCase() == 'system' ||
         (json['operatorId'] != null && json['customerId'] == null);
 
-    final computedIsUser = isCustomer || !isOperator;
+    final computedIsUser = !isSystem && (isCustomer || !isOperator);
 
     final rawCreatedDate =
         json['createdDate'] ??
@@ -184,12 +225,6 @@ class SupportChatMessage {
                 nestedAttachment?['fileUrl'])
             ?.toString();
 
-    final contentStr =
-        json['content']?.toString() ??
-        json['text']?.toString() ??
-        json['message']?.toString() ??
-        '';
-
     final rawSeenAt = json['seenAt'] ?? json['readAt'];
     final rawSeenStr = rawSeenAt?.toString().trim() ?? '';
     final hasValidRawSeenAt =
@@ -219,11 +254,9 @@ class SupportChatMessage {
           DateTime.now().millisecondsSinceEpoch.toString(),
       conversationId: json['conversationId']?.toString(),
       sender: rawSender,
-      senderName:
-          (json['operatorName'] ?? json['senderName'] ?? json['senderTypeName'])
-              ?.toString(),
+      senderName: rawSenderName,
       isUser: computedIsUser,
-      messageType: json['messageType']?.toString() ?? 'Text',
+      messageType: rawMessageType,
       content: contentStr,
       attachmentFileId: (attachId != null && attachId.isNotEmpty)
           ? attachId

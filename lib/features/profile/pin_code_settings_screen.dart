@@ -3,6 +3,7 @@ import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
 import 'package:loyallig_flutter/core/services/pin_code_service.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/main/main_screen.dart';
 
@@ -105,6 +106,7 @@ class _PinCodeSettingsScreenState extends State<PinCodeSettingsScreen> {
             ),
           );
           if (widget.isMandatorySetup) {
+            dismissKeyboard();
             Navigator.of(context).pushAndRemoveUntil(
               MaterialPageRoute<void>(builder: (_) => const MainScreen()),
               (route) => false,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/core/widgets/custom_input.dart';
 import 'package:loyallig_flutter/features/auth/login_screen.dart';
 import 'package:loyallig_flutter/features/auth/models/auth_session.dart';
@@ -180,6 +181,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await _authService.sendRegisterCode(registerData);
 
       if (!mounted) return;
+      dismissKeyboard();
       setState(() => _loading = false);
 
       // 200 OK gəldi -> 6 rəqəmli OTP səhifəsinə keçirik
@@ -206,6 +208,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     required ValueChanged<bool> setSpinner,
   }) async {
     if (_isAnyLoading) return;
+    dismissKeyboard();
 
     setState(() {
       setSpinner(true);
@@ -384,12 +387,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   GestureDetector(
-                    onTap: () => Navigator.of(context).pushReplacement(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LoginScreen(),
-                      ),
-                    ),
-                    child: Text(
+                    onTap: () {
+                      dismissKeyboard();
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LoginScreen(),
+                        ),
+                      );
+                    },child: Text(
                       tr('auth_login_button'),
                       style: const TextStyle(
                         color: AppColors.base,

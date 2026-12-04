@@ -404,6 +404,7 @@
   "chat_header_title": "Azera Support",
   "chat_status_closed": "Chat closed",
   "chat_status_typing": "Operator is typing...",
+  "chat_typing_label": "Operator is typing",
   "chat_status_online": "Online (Live)",
   "chat_status_connecting": "Connecting...",
   "chat_status_offline": "Offline",

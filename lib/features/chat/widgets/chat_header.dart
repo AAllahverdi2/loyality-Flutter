@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
-import 'package:signalr_netcore/signalr_client.dart';
 
 class ChatHeader extends StatelessWidget {
   final VoidCallback onBack;
   final bool isOperatorTyping;
-  final HubConnectionState connectionState;
   final bool isClosed;
   final bool hasConversation;
   final VoidCallback onRefresh;
@@ -15,7 +13,6 @@ class ChatHeader extends StatelessWidget {
     super.key,
     required this.onBack,
     required this.isOperatorTyping,
-    required this.connectionState,
     required this.isClosed,
     this.hasConversation = true,
     required this.onRefresh,
@@ -35,29 +32,13 @@ class ChatHeader extends StatelessWidget {
         ? const Color(0xFF27272A)
         : const Color(0xFFF3F4F6);
 
-    final isConnecting =
-        connectionState == HubConnectionState.Connecting ||
-        connectionState == HubConnectionState.Reconnecting;
-
-    final statusColor = isClosed
+    final Color? statusColor = isClosed
         ? const Color(0xFF9CA3AF)
-        : isOperatorTyping
-        ? Colors.blue
-        : (connectionState == HubConnectionState.Connected
-              ? const Color(0xFF10B981)
-              : (isConnecting
-                    ? const Color(0xFFF59E0B)
-                    : const Color(0xFFEF4444)));
+        : (isOperatorTyping ? Colors.blue : null);
 
-    final statusText = isClosed
+    final String? statusText = isClosed
         ? tr('chat_status_closed')
-        : isOperatorTyping
-        ? tr('chat_status_typing')
-        : (connectionState == HubConnectionState.Connected
-              ? tr('chat_status_online')
-              : (isConnecting
-                    ? tr('chat_status_connecting')
-                    : tr('chat_status_offline')));
+        : (isOperatorTyping ? tr('chat_status_typing') : null);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -101,24 +82,27 @@ class ChatHeader extends StatelessWidget {
                       color: Colors.white,
                     ),
                   ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: statusColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: backgroundColor, width: 2),
+                  if (statusColor != null)
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        key: const ValueKey('chat_header_status_dot'),
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: backgroundColor, width: 2),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     tr('chat_header_title'),
@@ -128,15 +112,17 @@ class ChatHeader extends StatelessWidget {
                       color: textColor,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    statusText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: statusColor,
+                  if (statusText != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      statusText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: statusColor,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],

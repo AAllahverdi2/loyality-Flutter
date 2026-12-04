@@ -19,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "com.example.loyallig_flutter/notification_permissions"
+        private const val DEVICE_IDENTITY_CHANNEL = "com.azeraholding.loyalty/device_identity"
         private const val POST_NOTIFICATIONS_PERMISSION = "android.permission.POST_NOTIFICATIONS"
         private const val REQUEST_CODE_NOTIFICATIONS = 10042
     }
@@ -35,6 +36,19 @@ class MainActivity : FlutterFragmentActivity() {
                     "requestPermission" -> handleRequestPermission(result)
                     "openNotificationSettings" -> openAppNotificationSettings(result)
                     "playNotificationSound" -> playDefaultNotificationSound(result)
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_IDENTITY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAndroidId" -> result.success(
+                        Settings.Secure.getString(
+                            applicationContext.contentResolver,
+                            Settings.Secure.ANDROID_ID,
+                        ),
+                    )
                     else -> result.notImplemented()
                 }
             }
