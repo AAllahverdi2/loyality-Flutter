@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 
 class ChatTypingIndicator extends StatelessWidget {
   const ChatTypingIndicator({super.key});
@@ -27,7 +28,7 @@ class ChatTypingIndicator extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Operator yazır',
+              tr('chat_typing_label'),
               style: TextStyle(
                 fontSize: 12.5,
                 color: textColor.withValues(alpha: 0.75),

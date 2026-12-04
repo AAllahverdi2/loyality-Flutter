@@ -154,7 +154,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   ChatHeader(
                     onBack: () => Navigator.of(context).pop(),
                     isOperatorTyping: _controller.isOperatorTyping,
-                    connectionState: _controller.connectionState,
                     isClosed: _controller.isClosed,
                     hasConversation:
                         _controller.conversationId != null &&

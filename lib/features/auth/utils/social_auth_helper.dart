@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/features/auth/models/auth_session.dart';
 import 'package:loyallig_flutter/features/main/main_screen.dart';
 import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
@@ -15,6 +16,7 @@ class SocialAuthHelper {
     required AuthSession session,
   }) {
     if (!context.mounted) return;
+    dismissKeyboard();
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(

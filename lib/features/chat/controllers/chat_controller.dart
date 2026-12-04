@@ -321,6 +321,8 @@ class ChatController extends ChangeNotifier {
         return;
       }
 
+      final prevStatus = conversation?.status?.trim().toLowerCase();
+      final nextStatus = event.status.trim().toLowerCase();
       final wasClosed = isClosed;
       isClosed = SupportConversation.isClosedStatus(
         event.status,
@@ -338,6 +340,8 @@ class ChatController extends ChangeNotifier {
         isOperatorTyping = false;
         _operatorTypingTimeout?.cancel();
         stopUserTyping();
+      } else if (nextStatus.isNotEmpty && nextStatus != prevStatus) {
+        unawaited(loadHistory(silent: true));
       }
       _safeNotify();
 
@@ -397,11 +401,13 @@ class ChatController extends ChangeNotifier {
     await loadHistory();
   }
 
-  Future<void> loadHistory() async {
+  Future<void> loadHistory({bool silent = false}) async {
     if (conversationId == null || _isDisposed) return;
 
-    isLoadingHistory = true;
-    _safeNotify();
+    if (!silent) {
+      isLoadingHistory = true;
+      _safeNotify();
+    }
 
     try {
       final conv = await _chatService.getConversationDetails(conversationId!);
@@ -411,7 +417,9 @@ class ChatController extends ChangeNotifier {
           ? conv.copyWith(unreadMessagesCount: 0)
           : conv;
       isClosed = conv.isClosed;
-      isLoadingHistory = false;
+      if (!silent) {
+        isLoadingHistory = false;
+      }
 
       final mergedMessages = conv.messages
           .map((m) => _applySeenState(m))
@@ -455,16 +463,23 @@ class ChatController extends ChangeNotifier {
         if (bDate == null) return 1;
         return aDate.compareTo(bDate);
       });
+      final hadNewMessages =
+          mergedMessages.where((m) => m.id != 'greeting_msg').length >
+          messages.where((m) => m.id != 'greeting_msg').length;
       messages = _insertGreetingAfterFirstMessage(mergedMessages);
       _safeNotify();
-      scrollToBottom();
+      if (!silent || hadNewMessages) {
+        scrollToBottom();
+      }
 
       // Çat pəncərəsi açılanda dərhal qarşı tərəfin mesajlarını "oxundu" edirik (body: {})
       _conversationsStore.markConversationRead(conversationId!);
       unawaited(_chatService.markMessagesSeen(conversationId!));
     } catch (_) {
-      isLoadingHistory = false;
-      _safeNotify();
+      if (!silent) {
+        isLoadingHistory = false;
+        _safeNotify();
+      }
     }
   }
 

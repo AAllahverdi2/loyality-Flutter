@@ -3,6 +3,7 @@ import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
 import 'package:loyallig_flutter/core/utils/device_helper.dart';
+import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/core/widgets/custom_input.dart';
 import 'package:loyallig_flutter/features/auth/forgot_password_screen.dart';
 import 'package:loyallig_flutter/features/auth/login_otp_screen.dart';
@@ -189,6 +190,7 @@ class _LoginScreenState extends State<LoginScreen>
       if (!mounted) return;
 
       if (result.requiresOtp) {
+        dismissKeyboard();
         setState(() {
           _loading = false;
           _initiatedEmail = null;
@@ -237,6 +239,7 @@ class _LoginScreenState extends State<LoginScreen>
     required String email,
     required String password,
   }) async {
+    dismissKeyboard();
     setState(() {
       _loading = true;
       _errorMessage = null;
@@ -277,6 +280,7 @@ class _LoginScreenState extends State<LoginScreen>
     required ValueChanged<bool> setSpinner,
   }) async {
     if (_isAnyLoading) return;
+    dismissKeyboard();
 
     setState(() {
       setSpinner(true);
@@ -488,6 +492,7 @@ class _LoginScreenState extends State<LoginScreen>
                           padding: const EdgeInsets.only(top: 14, bottom: 18),
                           child: GestureDetector(
                             onTap: () {
+                              dismissKeyboard();
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => const ForgotPasswordScreen(),
@@ -575,11 +580,14 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                           GestureDetector(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            ),
+                            onTap: () {
+                              dismissKeyboard();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const RegisterScreen(),
+                                ),
+                              );
+                            },
                             child: Text(
                               tr('auth_register_link'),
                               style: const TextStyle(
