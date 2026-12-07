@@ -303,17 +303,11 @@ class ProfileService {
     _ensureSuccess(response);
   }
 
-  /// Hesabın OTP kodu (və ya gizli e-poçt zamanı PIN təsdiqindən sonra null)
-  /// ilə deaktiv / silinmə gözləməsinə salınması (DELETE /api/Users/myProfile)
-  Future<void> deleteMyAccount([String? code]) async {
-    final cleanedCode = code?.trim();
+  /// Hesabın OTP kodu ilə deaktiv / silinmə gözləməsinə salınması (DELETE /api/Users/myProfile)
+  Future<void> deleteMyAccount(String code) async {
     final response = await _client.delete(
       ApiEndpoints.deleteProfile,
-      data: {
-        'code': (cleanedCode == null || cleanedCode.isEmpty)
-            ? null
-            : cleanedCode,
-      },
+      data: {'code': code.trim()},
     );
     _ensureSuccess(response);
   }
