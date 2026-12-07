@@ -45,7 +45,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
 
   bool get _isHideEmail => _profile?.isHideEmail ?? false;
 
-  bool get _canChangeEmail => _profile?.canChangeEmail ?? false;
+  bool get _canChangeEmail => _profile?.canChangeEmail ?? true;
 
   String _formatDateForDisplay(String? date) {
     if (date == null || date.trim().isEmpty) return '';

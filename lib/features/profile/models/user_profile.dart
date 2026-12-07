@@ -95,7 +95,7 @@ class UserProfile {
 
   bool get canChangePassword => !isSocialAuth;
 
-  bool get canChangeEmail => !isSocialAuth;
+  bool get canChangeEmail => true;
 
   /// E-poçt gizlədilibsə (`isHideEmail == true`) null qaytarır.
   String? get visibleEmail => isHideEmail ? null : email;

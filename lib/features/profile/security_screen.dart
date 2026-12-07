@@ -338,8 +338,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                                 secondaryTextColor: secondaryTextColor,
                               ),
 
-                            // Option 3: E-poçt ünvanını dəyişdir (Google/Apple üçün gizlədilir)
-                            if (_profile?.canChangeEmail == true)
+                            // Option 3: E-poçt ünvanını dəyişdir (bütün istifadəçilər üçün)
+                            if (_profile?.canChangeEmail ?? true)
                               _buildSecurityOptionCard(
                                 context: context,
                                 icon: Icons.alternate_email_rounded,
