@@ -1,9 +1,13 @@
 class ApiEndpoints {
-  static const String baseUrl = 'http://192.168.100.173';
-//   static const String baseUrl = 'https://apiloyalty.azeraholding.az';
+//   static const String baseUrl = 'http://192.168.100.173';
+  static const String baseUrl = 'https://apiloyalty.azeraholding.az';
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
+
+  static const String appTokenHeader = 'X-App-Token';
+  static const String appToken =
+      'azmob_2Z1I4_0SZzuxQaIXxG03eOF9JXyQKQG2r7WzaAbg0KE';
 
   static const String login = '/api/Auth/login';
   static const String loginInitiate = '/api/Auth/login/initiate';

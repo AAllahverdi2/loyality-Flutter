@@ -60,7 +60,10 @@ class PinCodeService {
   }
 
   /// Daxil edilmiş 4 rəqəmli PIN kodu yoxlamaq (/api/Users/myPinCode/verify)
-  Future<bool> verifyPinCode(String pinCode) async {
+  Future<bool> verifyPinCode(
+    String pinCode, {
+    bool allowOfflineFallback = true,
+  }) async {
     try {
       final response = await _client.post(
         ApiEndpoints.verifyMyPinCode,
@@ -90,8 +93,9 @@ class PinCodeService {
       if (kDebugMode) {
         debugPrint('❌ [VERIFY_PIN_CODE DIO XƏTASI]: status=${e.response?.statusCode}');
       }
-      if (e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.connectionTimeout) {
+      if (allowOfflineFallback &&
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout)) {
         // İnternet problemi olarsa yerli yaddaşla ehtiyat yoxlama
         final localPin = await TokenStorage.getPinCode();
         if (localPin != null && localPin.isNotEmpty && localPin == pinCode) {

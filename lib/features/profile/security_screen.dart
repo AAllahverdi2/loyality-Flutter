@@ -87,7 +87,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
   void _navigateToDeleteAccount(BuildContext context) {
     DeleteAccountScreen.confirmAndOpen(
       context,
-      currentEmail: _profile?.email,
+      currentEmail: _profile?.visibleEmail,
+      isHideEmail: _profile?.isHideEmail,
+      hasPinCode: _profile?.hasPinCode,
     );
   }
 

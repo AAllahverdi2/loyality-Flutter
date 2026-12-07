@@ -260,6 +260,7 @@ class AuthService {
         lastName: credential.lastName,
         deviceId: deviceId,
         deviceName: deviceName,
+        isHideEmail: credential.isHideEmail,
       ),
     );
   }

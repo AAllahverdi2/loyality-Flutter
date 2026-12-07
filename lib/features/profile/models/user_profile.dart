@@ -17,6 +17,7 @@ class UserProfile {
   final String? avatarFileId;
   final String? avatarFileName;
   final bool hasPinCode;
+  final bool isHideEmail;
 
   const UserProfile({
     this.id,
@@ -35,6 +36,7 @@ class UserProfile {
     this.avatarFileId,
     this.avatarFileName,
     this.hasPinCode = false,
+    this.isHideEmail = false,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -58,6 +60,8 @@ class UserProfile {
       avatarFileName: json['avatarFileName'] as String?,
       hasPinCode: json['hasPinCode'] == true ||
           json['hasPinCode']?.toString().toLowerCase() == 'true',
+      isHideEmail: json['isHideEmail'] == true ||
+          json['isHideEmail']?.toString().toLowerCase() == 'true',
     );
   }
 
@@ -79,6 +83,7 @@ class UserProfile {
       'avatarFileId': avatarFileId,
       'avatarFileName': avatarFileName,
       'hasPinCode': hasPinCode,
+      'isHideEmail': isHideEmail,
     };
   }
 
@@ -90,7 +95,10 @@ class UserProfile {
 
   bool get canChangePassword => !isSocialAuth;
 
-  bool get canChangeEmail => !isSocialAuth;
+  bool get canChangeEmail => !isSocialAuth && !isHideEmail;
+
+  /// E-poçt gizlədilibsə (`isHideEmail == true`) null qaytarır.
+  String? get visibleEmail => isHideEmail ? null : email;
 
   String get displayName {
     if (fullName != null && fullName!.trim().isNotEmpty) {
@@ -98,7 +106,7 @@ class UserProfile {
     }
     final combined = '${firstName ?? ''} ${lastName ?? ''}'.trim();
     if (combined.isNotEmpty) return combined;
-    if (email != null && email!.isNotEmpty) return email!;
+    if (!isHideEmail && email != null && email!.isNotEmpty) return email!;
     return 'İstifadəçi';
   }
 

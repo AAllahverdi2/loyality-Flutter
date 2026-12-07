@@ -474,15 +474,11 @@ class TransactionReceiptPaper extends StatelessWidget {
         : (t.status?.trim().isNotEmpty == true
               ? t.status!.trim()
               : tr('history_completed'));
-    final paymentLabel = t.paymentMethodTypeName?.trim().isNotEmpty == true
-        ? t.paymentMethodTypeName!.trim()
-        : (t.paymentMethodType?.trim().isNotEmpty == true
-              ? t.paymentMethodType!.trim()
-              : tr('history_wallet'));
-
     final displayTotal = t.netAmount > 0
         ? t.netAmount
-        : (t.grossAmount > 0 ? t.grossAmount : t.spentBonusAmount);
+        : (t.paidAmount > 0
+            ? t.paidAmount
+            : (t.grossAmount > 0 ? t.grossAmount : t.effectiveBonusPaid));
 
     final lowerPay = (t.paymentMethodType ?? t.paymentMethodTypeName ?? '')
         .trim()
@@ -490,11 +486,14 @@ class TransactionReceiptPaper extends StatelessWidget {
     final isPureWallet =
         lowerPay.contains('wallet') ||
         lowerPay.contains('cüzdan') ||
-        lowerPay.contains('bonus');
-    final nonBonusPaid = (displayTotal - t.spentBonusAmount).clamp(
-      0.0,
-      double.infinity,
-    );
+        lowerPay.contains('bonus') ||
+        (t.isPaidWithBonus && t.paidAmount <= 0);
+    final nonBonusPaid = t.paidAmount > 0
+        ? t.paidAmount
+        : (displayTotal - t.effectiveBonusPaid).clamp(
+            0.0,
+            double.infinity,
+          );
 
     return Container(
       decoration: BoxDecoration(
@@ -862,31 +861,20 @@ class TransactionReceiptPaper extends StatelessWidget {
                 const SizedBox(height: 6),
                 if (!isPureWallet || nonBonusPaid > 0)
                   _ReceiptAmountRow(
-                    label: '$paymentLabel:',
+                    label: '${tr('receipt_paid_amount')}:',
                     value:
                         '${(nonBonusPaid > 0 ? nonBonusPaid : displayTotal).toStringAsFixed(2)} ₼',
                   ),
-                if (t.spentBonusAmount > 0 || isPureWallet)
+                if (t.effectiveBonusPaid > 0 || isPureWallet)
                   _ReceiptAmountRow(
                     label: '${tr('receipt_bonus_paid')}:',
-                    value: '${t.spentBonusAmount.toStringAsFixed(2)} ₼',
+                    value: '${t.effectiveBonusPaid.toStringAsFixed(2)} ₼',
                   ),
-                if (t.earnedBonusAmount > 0)
+                if (t.effectiveEarnedBonus > 0)
                   _ReceiptAmountRow(
                     label: '${tr('history_earned_bonus')}:',
-                    value: '+${t.earnedBonusAmount.toStringAsFixed(2)} ₼',
+                    value: '+${t.effectiveEarnedBonus.toStringAsFixed(2)} ₼',
                   ),
-
-                if (t.notes != null && t.notes!.trim().isNotEmpty) ...[
-                  const _ReceiptSeparator.dashed(),
-                  Text(
-                    '${tr('history_notes')}: ${t.notes!.trim()}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: inkSecondary,
-                    ),
-                  ),
-                ],
 
                 // 7. Fiskal ID & ƏDV QR kodu — YALNIZ fiscalId dolu olduqda!
                 if (t.hasFiscalId && t.fiscalQrUrl != null) ...[
@@ -956,25 +944,6 @@ class TransactionReceiptPaper extends StatelessWidget {
                         color: inkPrimary,
                         decoration: TextDecoration.underline,
                       ),
-                    ),
-                  ),
-                  const _ReceiptSeparator.dashed(),
-                  Text(
-                    tr('receipt_vat_refund'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: inkPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr('receipt_vat_scan_hint'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: inkSecondary,
                     ),
                   ),
                 ],

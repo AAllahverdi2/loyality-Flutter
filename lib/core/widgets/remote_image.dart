@@ -64,6 +64,36 @@ class RemoteImage extends StatefulWidget {
     _cache.clear();
   }
 
+  static bool isInternalApiUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith('/')) return true;
+    final targetUri = Uri.tryParse(trimmed);
+    final baseUri = Uri.tryParse(ApiEndpoints.baseUrl);
+    if (targetUri == null || baseUri == null || !targetUri.hasScheme) {
+      return false;
+    }
+    return targetUri.scheme.toLowerCase() == baseUri.scheme.toLowerCase() &&
+        targetUri.host.toLowerCase() == baseUri.host.toLowerCase() &&
+        targetUri.port == baseUri.port;
+  }
+
+  static Map<String, String>? resolveRequestHeaders(
+    String url,
+    Map<String, String>? customHeaders,
+  ) {
+    if (isInternalApiUrl(url)) {
+      return <String, String>{
+        ...?customHeaders,
+        ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
+      };
+    }
+    if (customHeaders == null) return null;
+    final sanitized = Map<String, String>.from(customHeaders)
+      ..remove(ApiEndpoints.appTokenHeader);
+    return sanitized.isEmpty ? null : sanitized;
+  }
+
   static bool isSvgHint(String url, String? fileName) {
     final trimmedName = fileName?.trim().toLowerCase();
     if (trimmedName != null && trimmedName.endsWith('.svg')) {
@@ -236,12 +266,15 @@ class _RemoteImageState extends State<RemoteImage> {
     Map<String, String>? customHeaders,
   ) async {
     try {
-      final isInternalApi =
-          url.startsWith('/') || url.startsWith(ApiEndpoints.baseUrl);
+      final isInternalApi = RemoteImage.isInternalApiUrl(url);
       final client = isInternalApi ? ApiClient.instance.dio : _externalDio;
+      final effectiveHeaders = RemoteImage.resolveRequestHeaders(
+        url,
+        customHeaders,
+      );
       final mergedHeaders = <String, dynamic>{
         'Accept': '*/*',
-        ...?customHeaders,
+        ...?effectiveHeaders,
       };
       final response = await client.get<List<int>>(
         url,
@@ -450,7 +483,7 @@ class _RemoteImageState extends State<RemoteImage> {
 
     return Image.network(
       widget.url,
-      headers: widget.headers,
+      headers: RemoteImage.resolveRequestHeaders(widget.url, widget.headers),
       width: widget.width,
       height: widget.height,
       fit: widget.fit,

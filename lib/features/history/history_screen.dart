@@ -23,6 +23,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _loading = true;
   String? _errorMessage;
   List<UserTransaction> _items = [];
+  double _totalEarnedBonus = 0.0;
+  double _totalSpentAmount = 0.0;
 
   // Filter parametrləri
   String? _selectedPartnerId;
@@ -86,11 +88,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
       }
 
       final results = await Future.wait(futures);
-      final items = results[0] as List<UserTransaction>;
+      final summary = results[0] as UserTransactionsResponse;
 
       if (mounted) {
         setState(() {
-          _items = items;
+          _items = summary.items;
+          _totalEarnedBonus = summary.totalEarnedBonus;
+          _totalSpentAmount = summary.totalSpentAmount;
           _loading = false;
         });
       }
@@ -121,8 +125,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ]);
 
       if (mounted) {
+        final summary = results[0] as UserTransactionsResponse;
         setState(() {
-          _items = results[0] as List<UserTransaction>;
+          _items = summary.items;
+          _totalEarnedBonus = summary.totalEarnedBonus;
+          _totalSpentAmount = summary.totalSpentAmount;
           _errorMessage = null;
         });
       }
@@ -187,39 +194,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       ),
     );
-  }
-
-  double get _monthlyEarned {
-    final now = DateTime.now();
-    double sum = 0;
-    for (final item in _items) {
-      if (item.earnedBonusAmount > 0) {
-        if (item.transactionAt == null ||
-            (item.transactionAt!.year == now.year &&
-                item.transactionAt!.month == now.month)) {
-          sum += item.earnedBonusAmount;
-        }
-      }
-    }
-    return sum;
-  }
-
-  double get _monthlySpent {
-    final now = DateTime.now();
-    double sum = 0;
-    for (final item in _items) {
-      final amount = item.spentBonusAmount > 0
-          ? item.spentBonusAmount
-          : (item.netAmount > 0 ? item.netAmount : item.grossAmount);
-      if (amount > 0) {
-        if (item.transactionAt == null ||
-            (item.transactionAt!.year == now.year &&
-                item.transactionAt!.month == now.month)) {
-          sum += amount;
-        }
-      }
-    }
-    return sum;
   }
 
   Widget _buildActiveFilterBar(
@@ -398,8 +372,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     HistoryHeader(
-                      monthlyEarned: _items.isNotEmpty ? _monthlyEarned : null,
-                      monthlySpent: _items.isNotEmpty ? _monthlySpent : null,
+                      monthlyEarned: _totalEarnedBonus,
+                      monthlySpent: _totalSpentAmount,
                       hasActiveFilters: _hasActiveFilters,
                       onFilterTap: _openFilterSheet,
                     ),

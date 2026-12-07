@@ -203,7 +203,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               UserCard(
                 name: _profile?.displayName ?? 'İstifadəçi',
-                role: _profile?.email ?? '',
+                role: _profile?.visibleEmail ?? '',
                 status: (_profile?.isPremium == true)
                     ? tr('home_premium_member')
                     : tr('home_standard_member'),

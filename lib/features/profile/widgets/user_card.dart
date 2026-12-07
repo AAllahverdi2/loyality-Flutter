@@ -124,15 +124,17 @@ class UserCard extends StatelessWidget {
             color: textColor,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          role,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            color: secondaryTextColor,
+        if (role.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            role,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: secondaryTextColor,
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
 
         // Status badge

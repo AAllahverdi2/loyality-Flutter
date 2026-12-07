@@ -290,6 +290,7 @@ class ProfileService {
         avatarFileId: cachedProfile!.avatarFileId,
         avatarFileName: cachedProfile!.avatarFileName,
         hasPinCode: cachedProfile!.hasPinCode,
+        isHideEmail: cachedProfile!.isHideEmail,
       );
     }
   }
@@ -302,11 +303,17 @@ class ProfileService {
     _ensureSuccess(response);
   }
 
-  /// Hesabın OTP kodu ilə deaktiv / silinmə gözləməsinə salınması (DELETE /api/Users/myProfile)
-  Future<void> deleteMyAccount(String code) async {
+  /// Hesabın OTP kodu (və ya gizli e-poçt zamanı PIN təsdiqindən sonra null)
+  /// ilə deaktiv / silinmə gözləməsinə salınması (DELETE /api/Users/myProfile)
+  Future<void> deleteMyAccount([String? code]) async {
+    final cleanedCode = code?.trim();
     final response = await _client.delete(
       ApiEndpoints.deleteProfile,
-      data: {'code': code.trim()},
+      data: {
+        'code': (cleanedCode == null || cleanedCode.isEmpty)
+            ? null
+            : cleanedCode,
+      },
     );
     _ensureSuccess(response);
   }

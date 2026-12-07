@@ -504,7 +504,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     child: Row(
                       children: [
                         _HeaderIconButton(
-                          icon: Icons.keyboard_arrow_down_rounded,
+                          icon: Icons.keyboard_arrow_left_rounded,
                           iconSize: 24,
                           backgroundColor: controlBg,
                           borderColor: borderColor,
