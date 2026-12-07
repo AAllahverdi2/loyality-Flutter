@@ -132,9 +132,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     }
   }
 
-  Future<void> _loadProfile() async {
+  Future<void> _loadProfile({bool forceRefresh = false}) async {
     try {
-      final p = await _profileService.getMyProfile();
+      final p = await _profileService.getMyProfile(forceRefresh: forceRefresh);
       if (mounted && p != null) {
         setState(() {
           _profile = p;
@@ -228,7 +228,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     if (mounted && newEmail != null && newEmail.trim().isNotEmpty) {
       setState(() {
         _emailController.text = newEmail.trim();
+        _profile = ProfileService.cachedProfile ?? _profile;
       });
+      _loadProfile(forceRefresh: true);
     }
   }
 
@@ -836,14 +838,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (_canChangeEmail) ...[
-                                    const SizedBox(width: 10),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 20,
-                                      color: AppColors.secondaryText,
-                                    ),
-                                  ],
+                                ],
+                                if (_canChangeEmail) ...[
+                                  const SizedBox(width: 10),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 20,
+                                    color: AppColors.secondaryText,
+                                  ),
                                 ],
                               ],
                             ),
