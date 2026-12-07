@@ -28,7 +28,10 @@ class ApiClient {
         connectTimeout: ApiEndpoints.connectTimeout,
         sendTimeout: ApiEndpoints.connectTimeout,
         receiveTimeout: ApiEndpoints.receiveTimeout,
-        headers: {'Accept': 'application/json'},
+        headers: {
+          'Accept': 'application/json',
+          ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
+        },
       ),
     );
 
@@ -36,6 +39,9 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          // Gateway iki qat təhlükəsizlik başlığı (bütün sorğularda məcburidir)
+          options.headers[ApiEndpoints.appTokenHeader] = ApiEndpoints.appToken;
+
           // Dil başlığı
           options.headers['Accept-Language'] =
               AppLocalizations.currentLanguageCode;
@@ -127,6 +133,8 @@ class ApiClient {
 
                 // Orijinal sorğunu yeni Access Token ilə təkrar göndəririk
                 final options = error.requestOptions;
+                options.headers[ApiEndpoints.appTokenHeader] =
+                    ApiEndpoints.appToken;
                 options.headers['Authorization'] = 'Bearer $token';
                 options.extra['retried'] =
                     true; // Təkrar dövrənin qarşısını alırıq
@@ -174,14 +182,17 @@ class ApiClient {
   String? get refreshToken => _refreshToken;
 
   Map<String, String> get authHeaders {
+    final headers = <String, String>{
+      ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
+    };
     if (_accessToken != null && _accessToken!.trim().isNotEmpty) {
       String token = _accessToken!.trim();
       if (token.startsWith('Bearer ')) {
         token = token.substring(7).trim();
       }
-      return {'Authorization': 'Bearer $token'};
+      headers['Authorization'] = 'Bearer $token';
     }
-    return {};
+    return headers;
   }
 
   Future<void> _initTokensFromStorage() async {
@@ -286,6 +297,7 @@ class ApiClient {
           headers: {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
+            ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
           },
         ),
       );

@@ -9,8 +9,8 @@ import 'package:loyallig_flutter/features/history/models/user_transaction.dart';
 class TransactionService {
   final ApiClient _client = ApiClient.instance;
 
-  /// Şəxsi əməliyyat tarixçəsini gətirir (/api/Transactions/my)
-  Future<List<UserTransaction>> getMyTransactions({
+  /// Şəxsi əməliyyat tarixçəsini və ümumi statistikasını gətirir (/api/Transactions/my)
+  Future<UserTransactionsResponse> getMyTransactions({
     String? partnerId,
     dynamic status,
     dynamic transactionType,
@@ -52,23 +52,14 @@ class TransactionService {
 
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data;
-        List<dynamic> list = [];
-
         if (data is Map) {
-          final result = data['result'] ?? data['data'];
-          if (result is List) {
-            list = result;
-          }
+          final result = data['result'] ?? data['data'] ?? data;
+          return UserTransactionsResponse.fromDynamic(result);
         } else if (data is List) {
-          list = data;
+          return UserTransactionsResponse.fromDynamic(data);
         }
-
-        return list
-            .whereType<Map>()
-            .map((json) => UserTransaction.fromJson(Map<String, dynamic>.from(json)))
-            .toList();
       }
-      return [];
+      return UserTransactionsResponse.empty;
     } on DioException catch (e) {
       debugPrint('Əməliyyat tarixçəsi gətirilərkən Dio xətası: ${e.message}');
       rethrow;

@@ -155,7 +155,7 @@ const Map<String, TransactionDetail> kTransactionDetails = {
     status: 'Uğurlu',
     totalAmount: 15.0,
     cashbackEarned: 0,
-    paymentMethod: 'Nağd',
+    paymentMethod: 'Ödəniş məbləği',
     items: [
       TransactionDetailItem(name: 'Xidmət ödənişi', count: 1, price: 15.0),
     ],

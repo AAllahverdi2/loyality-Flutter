@@ -224,7 +224,7 @@ class HistoryHeader extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          monthlySpent != null
+                          monthlySpent != null && monthlySpent! > 0
                               ? '-${monthlySpent!.abs().toStringAsFixed(2)} ₼'
                               : '0.00 ₼',
                           style: TextStyle(

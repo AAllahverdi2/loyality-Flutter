@@ -137,6 +137,95 @@ class UserTransactionItem {
   }
 }
 
+class UserTransactionsResponse {
+  final double totalEarnedBonus;
+  final double totalSpentAmount;
+  final List<UserTransaction> items;
+
+  const UserTransactionsResponse({
+    required this.totalEarnedBonus,
+    required this.totalSpentAmount,
+    required this.items,
+  });
+
+  static const UserTransactionsResponse empty = UserTransactionsResponse(
+    totalEarnedBonus: 0.0,
+    totalSpentAmount: 0.0,
+    items: [],
+  );
+
+  factory UserTransactionsResponse.fromDynamic(dynamic raw) {
+    if (raw is Map) {
+      final rawItems = raw['items'];
+      final items = rawItems is List
+          ? rawItems
+              .whereType<Map>()
+              .map(
+                (item) =>
+                    UserTransaction.fromJson(Map<String, dynamic>.from(item)),
+              )
+              .toList()
+          : <UserTransaction>[];
+
+      final totalEarned = (raw['totalEarnedBonus'] as num?)?.toDouble() ??
+          _fallbackTotalEarned(items);
+      final totalSpent = (raw['totalSpentAmount'] as num?)?.toDouble() ??
+          _fallbackTotalSpent(items);
+
+      return UserTransactionsResponse(
+        totalEarnedBonus: totalEarned,
+        totalSpentAmount: totalSpent,
+        items: items,
+      );
+    }
+
+    if (raw is List) {
+      final items = raw
+          .whereType<Map>()
+          .map(
+            (item) => UserTransaction.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+      return UserTransactionsResponse(
+        totalEarnedBonus: _fallbackTotalEarned(items),
+        totalSpentAmount: _fallbackTotalSpent(items),
+        items: items,
+      );
+    }
+
+    return empty;
+  }
+
+  static double _fallbackTotalEarned(List<UserTransaction> items) {
+    double sum = 0.0;
+    for (final item in items) {
+      if (item.isRefunded) continue;
+      if (item.effectiveEarnedBonus > 0) {
+        sum += item.effectiveEarnedBonus;
+      }
+    }
+    return sum;
+  }
+
+  static double _fallbackTotalSpent(List<UserTransaction> items) {
+    double sum = 0.0;
+    for (final item in items) {
+      if (item.isRefunded) continue;
+      final amount = item.paidAmount > 0
+          ? item.paidAmount
+          : (item.netAmount > 0
+              ? item.netAmount
+              : (item.grossAmount > 0
+                  ? item.grossAmount
+                  : item.effectiveBonusPaid));
+      if (amount > 0) {
+        sum += amount;
+      }
+    }
+    return sum;
+  }
+}
+
 class UserTransaction {
   final String id;
   final String? userId;
@@ -155,6 +244,9 @@ class UserTransaction {
   final double earnedBonusAmount;
   final double spentBonusAmount;
   final double netBonusAmount;
+  final double bonusPaidAmount;
+  final double paidAmount;
+  final bool isPaidWithBonus;
   final DateTime? transactionAt;
   final String? fiscalId;
   final String? notes;
@@ -163,7 +255,32 @@ class UserTransaction {
   final List<UserTransactionItem> items;
   final List<WalletHistoryEvent> walletHistories;
 
-  double get bonusAmount => earnedBonusAmount > 0 ? earnedBonusAmount : (netBonusAmount > 0 ? netBonusAmount : 0.0);
+  bool get isRefunded {
+    final rawStatus = '${status ?? ''} ${statusName ?? ''}'.toLowerCase();
+    return rawStatus.contains('refund') ||
+        rawStatus.contains('qaytar') ||
+        rawStatus.contains('возврат');
+  }
+
+  double get effectiveBonusPaid =>
+      bonusPaidAmount > 0 ? bonusPaidAmount : spentBonusAmount;
+
+  double get effectiveEarnedBonus {
+    if (isRefunded) {
+      return netBonusAmount > 0 ? netBonusAmount : 0.0;
+    }
+    return earnedBonusAmount > 0
+        ? earnedBonusAmount
+        : (netBonusAmount > 0 ? netBonusAmount : 0.0);
+  }
+
+  double get effectivePaidAmount => paidAmount > 0
+      ? paidAmount
+      : (netAmount > 0
+          ? netAmount
+          : (grossAmount > 0 ? grossAmount : effectiveBonusPaid));
+
+  double get bonusAmount => effectiveEarnedBonus;
 
   bool get hasFiscalId => fiscalId != null && fiscalId!.trim().isNotEmpty;
 
@@ -287,6 +404,9 @@ class UserTransaction {
     this.earnedBonusAmount = 0.0,
     this.spentBonusAmount = 0.0,
     this.netBonusAmount = 0.0,
+    this.bonusPaidAmount = 0.0,
+    this.paidAmount = 0.0,
+    this.isPaidWithBonus = false,
     this.transactionAt,
     this.fiscalId,
     this.notes,
@@ -336,6 +456,10 @@ class UserTransaction {
     final spentBonus = (json['spentBonusAmount'] as num?)?.toDouble() ?? 0.0;
     final netBonus = (json['netBonusAmount'] as num?)?.toDouble() ??
         (earnedBonus - spentBonus);
+    final bonusPaid = (json['bonusPaidAmount'] as num?)?.toDouble() ?? 0.0;
+    final paid = (json['paidAmount'] as num?)?.toDouble() ?? 0.0;
+    final paidWithBonus = json['isPaidWithBonus'] == true ||
+        json['isPaidWithBonus']?.toString().toLowerCase() == 'true';
 
     return UserTransaction(
       id: json['id']?.toString() ?? '',
@@ -355,6 +479,9 @@ class UserTransaction {
       earnedBonusAmount: earnedBonus,
       spentBonusAmount: spentBonus,
       netBonusAmount: netBonus,
+      bonusPaidAmount: bonusPaid,
+      paidAmount: paid,
+      isPaidWithBonus: paidWithBonus,
       transactionAt: json['transactionAt'] != null
           ? DateTime.tryParse(json['transactionAt'].toString())
           : null,
@@ -386,6 +513,9 @@ class UserTransaction {
       'earnedBonusAmount': earnedBonusAmount,
       'spentBonusAmount': spentBonusAmount,
       'netBonusAmount': netBonusAmount,
+      'bonusPaidAmount': bonusPaidAmount,
+      'paidAmount': paidAmount,
+      'isPaidWithBonus': isPaidWithBonus,
       'bonusAmount': bonusAmount,
       'transactionAt': transactionAt?.toIso8601String(),
       'fiscalId': fiscalId,
@@ -492,40 +622,54 @@ class UserTransaction {
         ? partnerName.trim()
         : typeLabel;
 
-    final subtitle = typeLabel.isNotEmpty
-        ? typeLabel
-        : (statusName?.trim().isNotEmpty == true
-            ? statusName!.trim()
-            : tr('history_type_purchase'));
+    final statusLabel = statusName?.trim().isNotEmpty == true
+        ? statusName!.trim()
+        : (status?.trim() ?? '');
 
-    // 1. Net olan HƏMİŞƏ YUXARIDA yazılır (netAmount > 0 və ya grossAmount > 0 və ya spentBonusAmount > 0):
-    final hasSpend = netAmount > 0 || grossAmount > 0 || spentBonusAmount > 0;
+    final subtitle = isRefunded && statusLabel.isNotEmpty
+        ? statusLabel
+        : (typeLabel.isNotEmpty
+            ? typeLabel
+            : (statusLabel.isNotEmpty
+                ? statusLabel
+                : tr('history_type_purchase')));
+
+    final bonusPaid = effectiveBonusPaid;
+    final bonusEarned = effectiveEarnedBonus;
+
+    // 1. Net/paid məbləğ HƏMİŞƏ YUXARIDA yazılır:
+    final hasSpend = netAmount > 0 ||
+        paidAmount > 0 ||
+        grossAmount > 0 ||
+        bonusPaid > 0;
     if (hasSpend) {
       final topNet = netAmount > 0
           ? netAmount
-          : (grossAmount > 0 ? grossAmount : spentBonusAmount);
+          : (paidAmount > 0
+              ? paidAmount
+              : (grossAmount > 0 ? grossAmount : bonusPaid));
       return Transaction(
         id: id,
         title: title,
         subtitle: subtitle,
-        amount: '- ${topNet.toStringAsFixed(2)} ₼', // Net olan həmişə yuxarıda
+        amount: '- ${topNet.toStringAsFixed(2)} ₼',
         date: formattedDate,
         type: TransactionType.spend,
-        spentBonus: spentBonusAmount > 0 ? spentBonusAmount : null,
-        earnedBonus: earnedBonusAmount > 0 ? earnedBonusAmount : null,
+        spentBonus: bonusPaid > 0 ? bonusPaid : null,
+        earnedBonus: bonusEarned > 0 ? bonusEarned : null,
       );
     }
 
     // 2. Yalnız bonus qazanılıbsa (Gəlir kimi):
-    if (earnedBonusAmount > 0) {
+    if (bonusEarned > 0) {
       return Transaction(
         id: id,
         title: title,
         subtitle: subtitle,
-        amount: '+ ${earnedBonusAmount.toStringAsFixed(2)} ₼',
+        amount: '+ ${bonusEarned.toStringAsFixed(2)} ₼',
         date: formattedDate,
         type: TransactionType.earn,
-        earnedBonus: earnedBonusAmount,
+        earnedBonus: bonusEarned,
       );
     }
 

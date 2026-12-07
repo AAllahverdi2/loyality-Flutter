@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -10,11 +11,13 @@ class AppleCredentialData {
     required this.identityToken,
     this.firstName,
     this.lastName,
+    this.isHideEmail = false,
   });
 
   final String identityToken;
   final String? firstName;
   final String? lastName;
+  final bool isHideEmail;
 }
 
 class AppleAuthService {
@@ -70,10 +73,16 @@ class AppleAuthService {
         } catch (_) {}
       }
 
+      final isHideEmail = resolveIsHideEmail(
+        identityToken: identityToken,
+        fallbackEmail: credential.email,
+      );
+
       return AppleCredentialData(
         identityToken: identityToken,
         firstName: firstName,
         lastName: lastName,
+        isHideEmail: isHideEmail,
       );
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) {
@@ -87,5 +96,52 @@ class AppleAuthService {
     } on SignInWithAppleNotSupportedException {
       throw Exception(tr('auth_apple_not_available'));
     }
+  }
+
+  /// Apple `identityToken` JWT payload-undan (və fallback olaraq email domainindən)
+  /// istifadəçinin "Hide My Email" seçib-seçmədiyini müəyyən edir.
+  static bool resolveIsHideEmail({
+    required String identityToken,
+    String? fallbackEmail,
+  }) {
+    final payload = _decodeJwtPayload(identityToken);
+    if (payload != null) {
+      final rawFlag = payload['is_private_email'];
+      if (rawFlag is bool) return rawFlag;
+      if (rawFlag is String) {
+        final normalized = rawFlag.trim().toLowerCase();
+        if (normalized == 'true') return true;
+        if (normalized == 'false') return false;
+      }
+
+      final tokenEmail = payload['email'];
+      if (tokenEmail is String && _isApplePrivateRelayEmail(tokenEmail)) {
+        return true;
+      }
+    }
+
+    if (fallbackEmail != null && _isApplePrivateRelayEmail(fallbackEmail)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  static Map<String, dynamic>? _decodeJwtPayload(String jwt) {
+    try {
+      final parts = jwt.split('.');
+      if (parts.length < 2) return null;
+      final normalized = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(normalized));
+      final jsonMap = jsonDecode(decoded);
+      if (jsonMap is Map<String, dynamic>) {
+        return jsonMap;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static bool _isApplePrivateRelayEmail(String email) {
+    return email.trim().toLowerCase().endsWith('@privaterelay.appleid.com');
   }
 }

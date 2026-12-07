@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/network/signalr_app_token_client.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
 import 'package:loyallig_flutter/features/chat/models/support_chat_message.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
@@ -188,6 +189,8 @@ class SupportChatHubService {
           .withUrl(
             hubUrl,
             options: HttpConnectionOptions(
+              httpClient: AppTokenSignalRHttpClient(),
+              headers: createSignalRAppTokenHeaders(),
               accessTokenFactory: () async {
                 String? token = ApiClient.instance.accessToken;
                 token ??= await TokenStorage.getAccessToken();

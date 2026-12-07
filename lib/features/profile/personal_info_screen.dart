@@ -43,6 +43,8 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   bool _uploadingAvatar = false;
   UserProfile? _profile;
 
+  bool get _isHideEmail => _profile?.isHideEmail ?? false;
+
   bool get _canChangeEmail => _profile?.canChangeEmail ?? false;
 
   String _formatDateForDisplay(String? date) {
@@ -800,28 +802,48 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                             ),
                             child: Row(
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    _emailController.text.isNotEmpty
-                                        ? _emailController.text
-                                        : 'example@gmail.com',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      color: _emailController.text.isNotEmpty
-                                          ? textColor
-                                          : secondaryTextColor,
+                                if (_isHideEmail) ...[
+                                  Icon(
+                                    Icons.visibility_off_outlined,
+                                    size: 18,
+                                    color: secondaryTextColor,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      tr('personal_email_hidden'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        color: secondaryTextColor,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (_canChangeEmail) ...[
-                                  const SizedBox(width: 10),
-                                  const Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 20,
-                                    color: AppColors.secondaryText,
+                                ] else ...[
+                                  Expanded(
+                                    child: Text(
+                                      _emailController.text.isNotEmpty
+                                          ? _emailController.text
+                                          : 'example@gmail.com',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: _emailController.text.isNotEmpty
+                                            ? textColor
+                                            : secondaryTextColor,
+                                      ),
+                                    ),
                                   ),
+                                  if (_canChangeEmail) ...[
+                                    const SizedBox(width: 10),
+                                    const Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 20,
+                                      color: AppColors.secondaryText,
+                                    ),
+                                  ],
                                 ],
                               ],
                             ),

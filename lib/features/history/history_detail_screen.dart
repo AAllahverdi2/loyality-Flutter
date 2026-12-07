@@ -6,7 +6,6 @@ import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
 import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
-import 'package:loyallig_flutter/features/chat/chat_topics_screen.dart';
 import 'package:loyallig_flutter/features/history/models/user_transaction.dart';
 import 'package:loyallig_flutter/features/history/services/transaction_service.dart';
 import 'package:loyallig_flutter/features/history/widgets/transaction_receipt_sheet.dart';
@@ -130,6 +129,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   Color _getStatusColor(String? status, bool isDark) {
     if (status == null) return const Color(0xFF16A34A);
     final lower = status.toLowerCase();
+    if (lower.contains('refund') || lower.contains('qaytar') || lower.contains('возврат')) {
+      return const Color(0xFFD97706);
+    }
     if (lower.contains('tamam') || lower.contains('completed') || lower.contains('uğurlu')) {
       return const Color(0xFF16A34A);
     }
@@ -145,6 +147,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   IconData _getStatusIcon(String? status) {
     if (status == null) return Icons.check_circle_rounded;
     final lower = status.toLowerCase();
+    if (lower.contains('refund') || lower.contains('qaytar') || lower.contains('возврат')) {
+      return Icons.replay_rounded;
+    }
     if (lower.contains('tamam') || lower.contains('completed') || lower.contains('uğurlu')) {
       return Icons.check_circle_rounded;
     }
@@ -254,16 +259,18 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     final t = _transaction!;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    // Yuxarıda əsas məbləğ (Net amount həmişə əsas prioritetdir)
+    // Yuxarıda əsas məbləğ (Net/paid amount əsas prioritetdir)
     final topAmount = t.netAmount > 0
         ? '${t.netAmount.toStringAsFixed(2)} ₼'
-        : (t.grossAmount > 0
-            ? '${t.grossAmount.toStringAsFixed(2)} ₼'
-            : (t.spentBonusAmount > 0
-                ? '${t.spentBonusAmount.toStringAsFixed(2)} ₼'
-                : (t.earnedBonusAmount > 0
-                    ? '+${t.earnedBonusAmount.toStringAsFixed(2)} ₼'
-                    : '0.00 ₼')));
+        : (t.paidAmount > 0
+            ? '${t.paidAmount.toStringAsFixed(2)} ₼'
+            : (t.grossAmount > 0
+                ? '${t.grossAmount.toStringAsFixed(2)} ₼'
+                : (t.effectiveBonusPaid > 0
+                    ? '${t.effectiveBonusPaid.toStringAsFixed(2)} ₼'
+                    : (t.effectiveEarnedBonus > 0
+                        ? '+${t.effectiveEarnedBonus.toStringAsFixed(2)} ₼'
+                        : '0.00 ₼'))));
 
     final logoUrl = (t.fileId != null && t.fileId!.trim().isNotEmpty)
         ? '${ApiEndpoints.baseUrl}${ApiEndpoints.fileDownload(t.fileId!.trim())}'
@@ -281,8 +288,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
         ? t.statusName!.trim()
         : (t.status?.trim().isNotEmpty == true ? t.status!.trim() : tr('history_completed'));
 
-    final statusColor = _getStatusColor(statusDisplay, isDark);
-    final statusIcon = _getStatusIcon(statusDisplay);
+    final statusForStyle = '${t.status ?? ''} $statusDisplay';
+    final statusColor = _getStatusColor(statusForStyle, isDark);
+    final statusIcon = _getStatusIcon(statusForStyle);
     final categoryIcon = _getCategoryIcon(t);
 
     return SwipeBackWrapper(
@@ -490,7 +498,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                       ),
 
                       // 2. Bonusla ödəniş qutusu (Balansdan istifadə olunubsa)
-                      if (t.spentBonusAmount > 0) ...[
+                      if (t.effectiveBonusPaid > 0) ...[
                         Container(
                           padding: const EdgeInsets.all(16),
                           margin: const EdgeInsets.only(bottom: 12),
@@ -543,7 +551,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                                 ),
                               ),
                               Text(
-                                '-${t.spentBonusAmount.toStringAsFixed(2)} ₼',
+                                '-${t.effectiveBonusPaid.toStringAsFixed(2)} ₼',
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,
@@ -556,7 +564,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                       ],
 
                       // 3. Qazanılan bonus qutusu (Cashback / Bonus gəliri)
-                      if (t.earnedBonusAmount > 0) ...[
+                      if (t.effectiveEarnedBonus > 0) ...[
                         Container(
                           padding: const EdgeInsets.all(16),
                           margin: const EdgeInsets.only(bottom: 12),
@@ -609,7 +617,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                                 ),
                               ),
                               Text(
-                                '+${t.earnedBonusAmount.toStringAsFixed(2)} ₼',
+                                '+${t.effectiveEarnedBonus.toStringAsFixed(2)} ₼',
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,
@@ -730,29 +738,30 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                               textColor: textColor,
                               labelColor: secondaryTextColor,
                             ),
-                            if (t.spentBonusAmount > 0)
+                            if (t.paidAmount > 0 &&
+                                (t.paidAmount != t.netAmount ||
+                                    t.isPaidWithBonus))
+                              _InfoRow(
+                                label: tr('history_payment'),
+                                value: '${t.paidAmount.toStringAsFixed(2)} ₼',
+                                textColor: textColor,
+                                labelColor: secondaryTextColor,
+                              ),
+                            if (t.effectiveBonusPaid > 0)
                               _InfoRow(
                                 label: tr('history_spent_bonus'),
-                                value: '- ${t.spentBonusAmount.toStringAsFixed(2)} ₼',
+                                value: '- ${t.effectiveBonusPaid.toStringAsFixed(2)} ₼',
                                 textColor: const Color(0xFFDC2626),
                                 labelColor: secondaryTextColor,
                                 icon: Icons.toll_rounded,
                               ),
-                            if (t.earnedBonusAmount > 0)
+                            if (t.effectiveEarnedBonus > 0)
                               _InfoRow(
                                 label: tr('history_earned_bonus'),
-                                value: '+ ${t.earnedBonusAmount.toStringAsFixed(2)} ₼',
+                                value: '+ ${t.effectiveEarnedBonus.toStringAsFixed(2)} ₼',
                                 textColor: const Color(0xFF059669),
                                 labelColor: secondaryTextColor,
                                 icon: Icons.card_giftcard_rounded,
-                              ),
-                            if (t.notes != null && t.notes!.trim().isNotEmpty)
-                              _InfoRow(
-                                label: tr('history_notes'),
-                                value: t.notes!.trim(),
-                                textColor: textColor,
-                                labelColor: secondaryTextColor,
-                                icon: Icons.description_outlined,
                               ),
                           ],
                         ),
@@ -1122,46 +1131,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // 8. Dəstək / Sual düyməsi
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ChatTopicsScreen(),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: secondaryBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: borderColor, width: 0.5),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.chat_bubble_outline_rounded,
-                                size: 18,
-                                color: secondaryTextColor,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                tr('history_have_question'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: secondaryTextColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ),
                       const SizedBox(height: 20),
                     ],

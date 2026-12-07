@@ -78,7 +78,10 @@ class NetworkMonitor {
         connectTimeout: const Duration(seconds: 6),
         receiveTimeout: const Duration(seconds: 6),
         validateStatus: (status) => status != null,
-        headers: const {'Accept': 'application/json'},
+        headers: const {
+          'Accept': 'application/json',
+          ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
+        },
       ),
     );
 

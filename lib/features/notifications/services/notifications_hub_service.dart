@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
+import 'package:loyallig_flutter/core/network/signalr_app_token_client.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
 import 'package:loyallig_flutter/features/notifications/models/notification_item.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -72,6 +73,8 @@ class NotificationsHubService {
           .withUrl(
             ApiEndpoints.notificationsHub,
             options: HttpConnectionOptions(
+              httpClient: AppTokenSignalRHttpClient(),
+              headers: createSignalRAppTokenHeaders(),
               accessTokenFactory: () async {
                 String? token = ApiClient.instance.accessToken;
                 token ??= await TokenStorage.getAccessToken();

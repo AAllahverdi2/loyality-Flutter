@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 
@@ -150,35 +153,38 @@ class PremiumCard extends StatelessWidget {
                                 children: [
                                   // panelHeaderRow
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
                                     children: [
-                                      // bonusLabelContainer
-                                      Row(
-                                        children: [
-                                          SvgPicture.string(
-                                            _giftSvg,
-                                            width: 18,
-                                            height: 18,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            tr('home_my_bonuses'),
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w700,
-                                              color: Colors.black,
-                                            ),
-                                          ),
-                                        ],
+                                      SvgPicture.string(
+                                        _giftSvg,
+                                        width: 18,
+                                        height: 18,
                                       ),
-                                      // panelAmountText
+                                      const SizedBox(width: 6),
                                       Text(
-                                        bonusAmount,
+                                        '${tr('home_my_bonuses')}:',
                                         style: const TextStyle(
                                           fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFFC91C1C),
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.black,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      // panelAmountText
+                                      Flexible(
+                                        child: Text(
+                                          bonusAmount,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 19,
+                                            height: 1.05,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.2,
+                                            color: Color(0xFFC91C1C),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -217,15 +223,33 @@ class PremiumCard extends StatelessWidget {
                                                 _buildBarcodeUnavailable(),
                                           ),
                                           const SizedBox(height: 4),
-                                          Text(
-                                            cardNumber,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.black,
-                                              letterSpacing: 2,
-                                            ),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              const SizedBox(width: 38),
+                                              Flexible(
+                                                child: Text(
+                                                  cardNumber,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.black,
+                                                    letterSpacing: 2,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              _BarcodeCopyButton(
+                                                value: cleanCode,
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       );
@@ -314,6 +338,88 @@ class PremiumCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _BarcodeCopyButton extends StatefulWidget {
+  const _BarcodeCopyButton({required this.value});
+
+  final String value;
+
+  @override
+  State<_BarcodeCopyButton> createState() => _BarcodeCopyButtonState();
+}
+
+class _BarcodeCopyButtonState extends State<_BarcodeCopyButton> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _handleCopy() async {
+    await Clipboard.setData(ClipboardData(text: widget.value));
+    unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+
+    _resetTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _resetTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tr('home_barcode_copied')),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 1500),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('premium_card_copy_barcode'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleCopy,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: _copied
+              ? const Color(0xFFDCFCE7)
+              : const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: _copied
+                ? const Color(0xFF86EFAC)
+                : const Color(0xFFE5E7EB),
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          _copied ? Icons.check_rounded : Icons.copy_rounded,
+          size: 16,
+          color: _copied
+              ? const Color(0xFF16A34A)
+              : const Color(0xFF374151),
+        ),
       ),
     );
   }
