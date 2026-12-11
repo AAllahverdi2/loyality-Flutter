@@ -59,6 +59,18 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     if (ProfileService.cachedBarcode != null) {
       _barcode = ProfileService.cachedBarcode;
+    } else {
+      TokenStorage.getBarcode().then((saved) {
+        if (mounted &&
+            saved != null &&
+            saved.trim().isNotEmpty &&
+            (_barcode == null || _barcode!.isEmpty)) {
+          setState(() {
+            _barcode = saved.trim();
+            _barcodeError = false;
+          });
+        }
+      });
     }
     if (WalletService.cachedBalance != null) {
       _walletBalance = WalletService.cachedBalance;
@@ -168,9 +180,11 @@ class _HomeScreenState extends State<HomeScreen> {
           if (barcodeSucceeded && barcode != null && barcode.trim().isNotEmpty) {
             _barcode = barcode.trim();
             _barcodeError = false;
-          } else {
+          } else if (_barcode == null || _barcode!.trim().isEmpty) {
             _barcode = null;
             _barcodeError = true;
+          } else {
+            _barcodeError = false;
           }
           if (wallet != null) {
             _walletBalance = wallet;
@@ -191,8 +205,12 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _barcode = null;
-          _barcodeError = true;
+          if (_barcode == null || _barcode!.trim().isEmpty) {
+            _barcode = null;
+            _barcodeError = true;
+          } else {
+            _barcodeError = false;
+          }
           _loading = false;
         });
       }

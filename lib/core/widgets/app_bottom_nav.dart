@@ -41,6 +41,24 @@ class AppBottomNav extends StatelessWidget {
 </svg>
 ''';
 
+  static const String _giftFilledSvg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path d="M200 144h40V104a40 40 0 10-40 40Z" fill="none"/>
+  <path d="M352 104a40 40 0 00-80 0v40h40a40 40 0 0040-40Z" fill="none"/>
+  <path d="M80 416a64 64 0 0064 64h92a4 4 0 004-4V292a4 4 0 00-4-4H88a8 8 0 00-8 8Z"/>
+  <path d="M240 252V144h32v108a4 4 0 004 4h140a47.93 47.93 0 0016-2.75 48.09 48.09 0 0032-45.25V192a48 48 0 00-48-48h-40.54a2 2 0 01-1.7-3A72 72 0 00256 58.82 72 72 0 00138.24 141a2 2 0 01-1.7 3H96a48 48 0 00-48 48v16a48.09 48.09 0 0032 45.25A47.93 47.93 0 0096 256h140a4 4 0 004-4Zm32-148a40 40 0 1140 40h-40ZM197.14 64.1A40 40 0 01240 104v40h-40a40 40 0 01-2.86-79.89Z"/>
+  <path d="M276 480h92a64 64 0 0064-64V296a8 8 0 00-8-8H276a4 4 0 00-4 4v184a4 4 0 004 4Z"/>
+</svg>
+''';
+
+  static const String _giftOutlineSvg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path d="M256 104v56h56a56 56 0 10-56-56ZM256 104v56h-56a56 56 0 1156-56Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32"/>
+  <rect x="64" y="160" width="384" height="112" rx="32" ry="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>
+  <path d="M416 272v144a48 48 0 01-48 48H144a48 48 0 01-48-48V272M256 160v304" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>
+</svg>
+''';
+
   static const String _heartFilledSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <path d="M256 448a32 32 0 01-18-5.57c-78.59-53.35-112.62-89.93-131.39-112.8-40-48.75-59.15-98.8-58.61-153C48.63 114.52 98.46 64 159.08 64c44.08 0 74.61 24.83 92.39 45.51a6 6 0 009.06 0C278.31 88.81 308.84 64 352.92 64c60.62 0 110.45 50.52 111.08 112.64.54 54.21-18.63 104.26-58.61 153-18.77 22.87-52.8 59.45-131.39 112.8A32 32 0 01256 448Z"/>
@@ -122,6 +140,14 @@ class AppBottomNav extends StatelessWidget {
               ),
               _buildTab(
                 index: 3,
+                filledSvg: _giftFilledSvg,
+                outlineSvg: _giftOutlineSvg,
+                size: 24,
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
+              ),
+              _buildTab(
+                index: 4,
                 filledSvg: _personFilledSvg,
                 outlineSvg: _personOutlineSvg,
                 size: 24,

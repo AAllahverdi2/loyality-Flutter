@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
+import 'package:loyallig_flutter/core/network/token_storage.dart';
 import 'package:loyallig_flutter/core/widgets/network_error_view.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
@@ -76,25 +77,55 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
           _errorMessage = null;
           _isNetworkError = false;
         });
-      } else {
+      } else if (_barcode != null && _barcode!.trim().isNotEmpty) {
         setState(() {
-          _barcode = null;
           _loading = false;
-          _errorMessage = tr('barcode_unavailable_desc');
+          _errorMessage = null;
           _isNetworkError = false;
         });
+      } else {
+        final saved = await TokenStorage.getBarcode();
+        if (!mounted) return;
+        if (saved != null && saved.trim().isNotEmpty) {
+          setState(() {
+            _barcode = saved.trim();
+            _loading = false;
+            _errorMessage = null;
+            _isNetworkError = false;
+          });
+        } else {
+          setState(() {
+            _barcode = null;
+            _loading = false;
+            _errorMessage = tr('barcode_unavailable_desc');
+            _isNetworkError = false;
+          });
+        }
       }
     } catch (e) {
       debugPrint('⚠️ [BARCODE YÜKLƏNMƏ XƏTASI]: $e');
       if (!mounted) return;
-      setState(() {
-        _barcode = null;
-        _loading = false;
-        _isNetworkError = NetworkMonitor.isNetworkError(e);
-        _errorMessage = _isNetworkError
-            ? tr('network_error_desc')
-            : tr('barcode_unavailable_desc');
-      });
+      final saved = (_barcode != null && _barcode!.trim().isNotEmpty)
+          ? _barcode!.trim()
+          : await TokenStorage.getBarcode();
+      if (!mounted) return;
+      if (saved != null && saved.trim().isNotEmpty) {
+        setState(() {
+          _barcode = saved;
+          _loading = false;
+          _errorMessage = null;
+          _isNetworkError = false;
+        });
+      } else {
+        setState(() {
+          _barcode = null;
+          _loading = false;
+          _isNetworkError = NetworkMonitor.isNetworkError(e);
+          _errorMessage = _isNetworkError
+              ? tr('network_error_desc')
+              : tr('barcode_unavailable_desc');
+        });
+      }
     }
   }
 

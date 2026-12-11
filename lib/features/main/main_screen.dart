@@ -7,6 +7,7 @@ import 'package:loyallig_flutter/core/theme/app_theme.dart';
 import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/core/widgets/app_bottom_nav.dart';
 import 'package:loyallig_flutter/features/auth/widgets/biometric_prompt_sheet.dart';
+import 'package:loyallig_flutter/features/bonuses/bonuses_screen.dart';
 import 'package:loyallig_flutter/features/chat/services/support_conversations_store.dart';
 import 'package:loyallig_flutter/features/favorites/favorites_screen.dart';
 import 'package:loyallig_flutter/features/history/history_screen.dart';
@@ -335,7 +336,7 @@ class _MainScreenState extends State<MainScreen>
                                 onHorizontalDragEnd: _onHorizontalDragEnd,
                                 onHorizontalDragCancel: _onHorizontalDragCancel,
                                 child: IndexedStack(
-                                  index: (activeSubTab - 1).clamp(0, 2),
+                                  index: (activeSubTab - 1).clamp(0, 3),
                                   children: [
                                     _loadedTabs.contains(1)
                                         ? HistoryScreen(
@@ -349,6 +350,11 @@ class _MainScreenState extends State<MainScreen>
                                           )
                                         : const SizedBox.shrink(),
                                     _loadedTabs.contains(3)
+                                        ? BonusesScreen(
+                                            key: ValueKey('bonuses_$currentLang'),
+                                          )
+                                        : const SizedBox.shrink(),
+                                    _loadedTabs.contains(4)
                                         ? ProfileScreen(
                                             key: ValueKey('profile_$currentLang'),
                                           )

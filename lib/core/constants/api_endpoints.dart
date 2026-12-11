@@ -9,6 +9,9 @@ class ApiEndpoints {
   static const String appToken =
       'azmob_2Z1I4_0SZzuxQaIXxG03eOF9JXyQKQG2r7WzaAbg0KE';
 
+  // App Version (Force Update)
+  static const String appVersion = '/api/AppVersion';
+
   static const String login = '/api/Auth/login';
   static const String loginInitiate = '/api/Auth/login/initiate';
   static const String googleLogin = '/api/Auth/google-login';

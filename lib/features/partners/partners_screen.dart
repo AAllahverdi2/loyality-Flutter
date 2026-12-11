@@ -429,8 +429,6 @@ class _PartnersScreenState extends State<PartnersScreen> {
                                     .contains(partner.id);
                                 return _PartnerCard(
                                   partner: partner,
-                                  discountBadgeText:
-                                      partner.displayDiscountBadge,
                                   categoryName:
                                       _getPartnerCategoryName(partner),
                                   width: cardWidth,
@@ -515,7 +513,6 @@ class _PartnersScreenState extends State<PartnersScreen> {
 class _PartnerCard extends StatelessWidget {
   const _PartnerCard({
     required this.partner,
-    this.discountBadgeText,
     required this.categoryName,
     required this.width,
     required this.isFavorite,
@@ -528,7 +525,6 @@ class _PartnerCard extends StatelessWidget {
   });
 
   final Partner partner;
-  final String? discountBadgeText;
   final String categoryName;
   final double width;
   final bool isFavorite;
@@ -571,7 +567,6 @@ class _PartnerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cardHeight = width / 0.85;
     final imageUrl = partner.imageUrl;
-    final discount = discountBadgeText ?? partner.displayDiscountBadge ?? partner.discount;
 
     return Container(
       width: width,
@@ -598,55 +593,6 @@ class _PartnerCard extends StatelessWidget {
           onTap: onTap,
           child: Stack(
             children: [
-              // Discount Badge (Top Left with max width and wrapping)
-              if (discount != null && discount.trim().isNotEmpty)
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  right: 44, // Ürək düyməsi ilə toqquşmanın qarşısını tam alır
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.base.withValues(alpha: 0.22)
-                            : AppColors.base.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.local_offer_rounded,
-                            size: 11,
-                            color: AppColors.base,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              discount.trim(),
-                              maxLines: 2,
-                              softWrap: true,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.base,
-                                height: 1.15,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
               // Favorite Heart Button (Top Right)
               Positioned(
                 top: 6,
@@ -673,7 +619,7 @@ class _PartnerCard extends StatelessWidget {
 
               // Center Logo + Footer
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 42, 14, 12),
+                padding: const EdgeInsets.fromLTRB(14, 34, 14, 12),
                 child: Column(
                   children: [
                     Expanded(

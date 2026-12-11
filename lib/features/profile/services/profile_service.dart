@@ -121,14 +121,18 @@ class ProfileService {
         }
       }
 
-      if (forceRefresh) {
-        cachedBarcode = null;
+      final fallback = cachedBarcode ?? await TokenStorage.getBarcode();
+      if (fallback != null && fallback.trim().isNotEmpty) {
+        cachedBarcode = fallback.trim();
+        return cachedBarcode;
       }
       return null;
     } catch (e) {
       debugPrint('❌ [MY_BARCODE XƏTASI]: $e');
-      if (forceRefresh) {
-        cachedBarcode = null;
+      final fallback = cachedBarcode ?? await TokenStorage.getBarcode();
+      if (fallback != null && fallback.trim().isNotEmpty) {
+        cachedBarcode = fallback.trim();
+        return cachedBarcode;
       }
       rethrow;
     }

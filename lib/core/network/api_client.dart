@@ -66,6 +66,12 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException error, handler) async {
+          final statusCode = error.response?.statusCode;
+          if (NetworkMonitor.isServerUnavailableStatus(statusCode) &&
+              error.requestOptions.extra['skipOfflineOverlay'] != true) {
+            NetworkMonitor.instance.reportOffline();
+            return handler.next(error);
+          }
           if (error.response != null) {
             NetworkMonitor.instance.reportOnline();
           } else if (NetworkMonitor.isNetworkError(error) &&
