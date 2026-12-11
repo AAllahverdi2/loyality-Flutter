@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/network/api_client.dart';
 import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 
@@ -10,6 +13,8 @@ class UserCard extends StatelessWidget {
     this.avatarUrl,
     this.avatarFileName,
     this.onEditTap,
+    this.showStatusInfo = false,
+    this.onStatusInfoTap,
     super.key,
   });
 
@@ -19,6 +24,8 @@ class UserCard extends StatelessWidget {
   final String? avatarUrl;
   final String? avatarFileName;
   final VoidCallback? onEditTap;
+  final bool showStatusInfo;
+  final VoidCallback? onStatusInfoTap;
 
   @override
   Widget build(BuildContext context) {
@@ -137,25 +144,122 @@ class UserCard extends StatelessWidget {
         ],
         const SizedBox(height: 12),
 
-        // Status badge
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF333333) : const Color(0xFFFEF3C7),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            status,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-            ),
-          ),
+        // Status badge (klikləndikdə modalı açan vahid "Standart Üzv !" düyməsi)
+        _StatusBadgePill(
+          status: status,
+          isDark: isDark,
+          showExclamation: showStatusInfo && onStatusInfoTap != null,
+          onTap: (showStatusInfo && onStatusInfoTap != null)
+              ? onStatusInfoTap
+              : null,
         ),
         const SizedBox(height: 30),
       ],
     ),
   );
 }
+}
+
+class _StatusBadgePill extends StatefulWidget {
+  const _StatusBadgePill({
+    required this.status,
+    required this.isDark,
+    required this.showExclamation,
+    this.onTap,
+  });
+
+  final String status;
+  final bool isDark;
+  final bool showExclamation;
+  final VoidCallback? onTap;
+
+  @override
+  State<_StatusBadgePill> createState() => _StatusBadgePillState();
+}
+
+class _StatusBadgePillState extends State<_StatusBadgePill> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent =
+        widget.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final interactive = widget.onTap != null;
+
+    final pill = AnimatedScale(
+      scale: _pressed ? 0.96 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(
+          14,
+          6.5,
+          widget.showExclamation ? 10 : 14,
+          6.5,
+        ),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: widget.isDark
+                ? const [Color(0xFF2E2718), Color(0xFF1F1C14)]
+                : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+          ),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: accent.withValues(alpha: widget.isDark ? 0.34 : 0.30),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFBBF24).withValues(
+                alpha: widget.isDark ? 0.14 : 0.16,
+              ),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              widget.status,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                letterSpacing: 0.2,
+                color: accent,
+              ),
+            ),
+            if (widget.showExclamation) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.error_outline_rounded,
+                size: 16,
+                color: accent,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (!interactive) return pill;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTap: () {
+        unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+        widget.onTap!();
+      },
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: pill,
+      ),
+    );
+  }
 }

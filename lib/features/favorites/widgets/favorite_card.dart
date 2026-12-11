@@ -124,7 +124,6 @@ class FavoriteCard extends StatelessWidget {
         : (partner?.categoryName ?? item?.category ?? 'Tərəfdaş');
     final discount = offer?.discountText ??
         (offer?.discountPercent != null ? '%${offer!.discountPercent} Endirim' : null) ??
-        partner?.discount ??
         item?.discount;
     final description = offer?.description ?? partner?.description;
 
@@ -192,8 +191,8 @@ class FavoriteCard extends StatelessWidget {
                           color: textColor,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      if (discount != null && discount.trim().isNotEmpty)
+                      if (discount != null && discount.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
                           discount,
                           maxLines: 1,
@@ -203,8 +202,9 @@ class FavoriteCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: AppColors.base,
                           ),
-                        )
-                      else if (description != null && description.trim().isNotEmpty)
+                        ),
+                      ] else if (description != null && description.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
                           description,
                           maxLines: 1,
@@ -215,6 +215,7 @@ class FavoriteCard extends StatelessWidget {
                             color: secondaryTextColor,
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),

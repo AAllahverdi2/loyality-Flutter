@@ -5,7 +5,9 @@ import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:loyallig_flutter/features/notifications/services/notifications_store.dart';
+import 'package:loyallig_flutter/features/profile/widgets/employee_verify_dialog.dart';
 import 'package:loyallig_flutter/features/profile/widgets/language_bottom_sheet.dart';
 import 'package:loyallig_flutter/features/profile/widgets/profile_header.dart';
 import 'package:loyallig_flutter/features/profile/widgets/profile_item.dart';
@@ -14,8 +16,10 @@ import 'package:loyallig_flutter/features/profile/widgets/profile_skeleton.dart'
 import 'package:loyallig_flutter/features/profile/widgets/terms_bottom_sheet.dart';
 import 'package:loyallig_flutter/features/profile/widgets/theme_bottom_sheet.dart';
 import 'package:loyallig_flutter/features/profile/widgets/user_card.dart';
+import 'package:loyallig_flutter/features/profile/widgets/wallet_pass_bottom_sheet.dart';
 import 'package:loyallig_flutter/features/auth/login_screen.dart';
 import 'package:loyallig_flutter/features/auth/services/auth_service.dart';
+import 'package:loyallig_flutter/features/profile/login_history_screen.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/personal_info_screen.dart';
 import 'package:loyallig_flutter/features/profile/security_screen.dart';
@@ -29,8 +33,11 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static String? _cachedAppVersion;
+
   bool _loading = true;
   String _themeMode = AppTheme.currentModeString;
+  String? _appVersion = _cachedAppVersion;
   final AuthService _authService = AuthService();
   final ProfileService _profileService = ProfileService();
   UserProfile? _profile;
@@ -42,7 +49,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     NetworkMonitor.instance.reconnectNotifier.addListener(_onReconnected);
     unawaited(NotificationsStore.instance.refreshNotificationPermissionStatus());
+    _loadAppVersion();
     _loadProfile();
+  }
+
+  Future<void> _loadAppVersion() async {
+    if (_cachedAppVersion != null) return;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final version = info.version.trim();
+      final build = info.buildNumber.trim();
+      if (version.isEmpty) return;
+      final formatted = build.isNotEmpty ? '$version ($build)' : version;
+      _cachedAppVersion = formatted;
+      if (mounted) {
+        setState(() => _appVersion = formatted);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -71,6 +94,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() => _loading = false);
       }
     }
+  }
+
+  Future<void> _showEmployeeVerifyDialog() async {
+    final submittedId = await EmployeeVerifyDialog.show(context);
+    if (!mounted || submittedId == null || submittedId.isEmpty) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(tr('employee_verify_submitted')),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
   }
 
   void _handleLogout() {
@@ -209,6 +249,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     : tr('home_standard_member'),
                 avatarUrl: _profile?.avatarUrl,
                 avatarFileName: _profile?.avatarFileName,
+                showStatusInfo: _profile?.isPremium != true,
+                onStatusInfoTap: _showEmployeeVerifyDialog,
                 onEditTap: () {
                   Navigator.of(context).push(
                     SmoothPageRoute<void>(
@@ -242,6 +284,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           builder: (_) => SecurityScreen(profile: _profile),
                         ),
                       ).then((_) => _loadProfile());
+                    },
+                  ),
+                  ProfileItem(
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: WalletPassBottomSheet.profileItemTitle,
+                    onTap: () {
+                      WalletPassBottomSheet.show(
+                        context,
+                        profile: _profile,
+                        barcode: _profile?.barcode ?? ProfileService.cachedBarcode,
+                      );
                     },
                   ),
                 ],
@@ -309,6 +362,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       TermsBottomSheet.show(context);
                     },
                   ),
+                  ProfileItem(
+                    icon: Icons.devices_rounded,
+                    title: tr('login_history_title'),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        SmoothPageRoute<void>(
+                          builder: (_) => const LoginHistoryScreen(),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
 
@@ -350,18 +414,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
-              // Version Text
-              Center(
-                child: Text(
-                  'Versiya 1.0.0',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: secondaryTextColor,
+              // App Version (dinamik — pubspec.yaml-dan oxunur)
+              if (_appVersion != null && _appVersion!.isNotEmpty)
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tr('profile_app_version'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: secondaryTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _appVersion!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
+                          color: isDark
+                              ? const Color(0xFFD4D4D8)
+                              : const Color(0xFF4B5563),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
             ],
           ),
         ),

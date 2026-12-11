@@ -19,6 +19,11 @@ class NetworkMonitor {
 
   bool get isOffline => isOfflineNotifier.value;
 
+  /// Serverin müvəqqəti əlçatmaz olduğu HTTP status kodlarını yoxlayır (502/503/504)
+  static bool isServerUnavailableStatus(int? statusCode) {
+    return statusCode == 502 || statusCode == 503 || statusCode == 504;
+  }
+
   /// Verilən xətanın şəbəkə/bağlantı xətası olub-olmadığını yoxlayır
   static bool isNetworkError(Object error) {
     if (error is DioException) {
@@ -90,7 +95,8 @@ class NetworkMonitor {
         ApiEndpoints.termsAndConditionsGetAll,
         queryParameters: const {'languageCode': 'az'},
       );
-      if (response.statusCode != null) {
+      final status = response.statusCode;
+      if (status != null && !isServerUnavailableStatus(status) && status < 500) {
         reportOnline();
         return true;
       }

@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/services/app_version_service.dart';
 import 'package:loyallig_flutter/core/services/biometric_service.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
+import 'package:loyallig_flutter/core/widgets/app_update_overlay.dart';
 import 'package:loyallig_flutter/core/widgets/network_error_view.dart';
 import 'package:loyallig_flutter/features/auth/biometric_lock_screen.dart';
 import 'package:loyallig_flutter/features/chat/services/support_conversations_store.dart';
@@ -21,6 +23,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppLocalizations.init();
   await AppTheme.init();
+  await TokenStorage.loadSessionBarcode();
   await NotificationsStore.instance.initPreferences();
   await PushNotificationService.instance.init();
   runApp(const MainApp());
@@ -41,6 +44,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppVersionService.instance.init();
     unawaited(SupportConversationsStore.instance.initGlobalSession());
     unawaited(NotificationsStore.instance.initGlobalSession());
   }
@@ -62,6 +66,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         _pausedTime = null;
       }
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(AppVersionService.instance.checkForUpdate(force: true));
       unawaited(SupportConversationsStore.instance.onAppResumed());
       unawaited(NotificationsStore.instance.onAppResumed());
       if (_pausedTime != null &&
@@ -82,6 +87,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
   Future<void> _checkAndShowLockScreen() async {
     if (_isLockScreenShowing) return;
+    if (AppVersionService.instance.isForceUpdateRequired) return;
 
     final hasSession = await TokenStorage.hasValidSession();
     if (!hasSession) return;
@@ -145,6 +151,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                     children: [
                       child ?? const SizedBox.shrink(),
                       const InAppNotificationOverlay(),
+                      const GlobalAppUpdateOverlay(),
                       const GlobalNetworkErrorOverlay(),
                     ],
                   ),

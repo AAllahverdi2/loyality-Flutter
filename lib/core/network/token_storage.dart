@@ -17,6 +17,11 @@ class TokenStorage {
   static const _keyUserFirstName = 'user_first_name';
   static const _keyUserLastName = 'user_last_name';
 
+  /// Yaddaşda saxlanan aktiv istifadəçi barkodunu dinləmək üçün qlobal notifier
+  static final ValueNotifier<String?> barcodeNotifier = ValueNotifier<String?>(
+    null,
+  );
+
   /// İstifadəçinin ad və soyadını yerli yaddaşda saxlayır
   static Future<void> saveUserName({
     String? firstName,
@@ -150,20 +155,52 @@ class TokenStorage {
   }
 
   static Future<void> saveBarcode(String barcode) async {
+    final clean = barcode.trim();
+    if (clean.isEmpty) return;
+
+    barcodeNotifier.value = clean;
     try {
-      await _secureStorage.write(key: _keyUserBarcode, value: barcode);
+      await _secureStorage
+          .write(key: _keyUserBarcode, value: clean)
+          .timeout(_secureStorageTimeout);
     } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyUserBarcode, barcode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyUserBarcode, clean);
+    } catch (_) {}
   }
 
   static Future<String?> getBarcode() async {
     try {
-      final b = await _secureStorage.read(key: _keyUserBarcode);
-      if (b != null && b.isNotEmpty) return b;
+      final b = await _secureStorage
+          .read(key: _keyUserBarcode)
+          .timeout(_secureStorageTimeout);
+      if (b != null && b.trim().isNotEmpty) {
+        final clean = b.trim();
+        barcodeNotifier.value = clean;
+        return clean;
+      }
     } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyUserBarcode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final b = prefs.getString(_keyUserBarcode);
+      if (b != null && b.trim().isNotEmpty) {
+        final clean = b.trim();
+        barcodeNotifier.value = clean;
+        return clean;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Aktiv sessiyası olan istifadəçinin oflayn barkodunu təhlükəsiz şəkildə oxuyur
+  static Future<String?> loadSessionBarcode() async {
+    final hasSession = await hasValidSession();
+    if (!hasSession) {
+      barcodeNotifier.value = null;
+      return null;
+    }
+    return getBarcode();
   }
 
   /// İstifadəçinin biometrik girişi aktiv edib-etmədiyini oxuyur
@@ -277,6 +314,7 @@ class TokenStorage {
 
   /// Yeni hesabla giriş zamanı əvvəlki istifadəçiyə aid lokal profil/barkod məlumatlarını təmizləyir
   static Future<void> clearCachedUserProfileData() async {
+    barcodeNotifier.value = null;
     try {
       await _secureStorage
           .delete(key: _keyUserBarcode)
@@ -293,6 +331,7 @@ class TokenStorage {
 
   /// Çıxış zamanı bütün sessiya məlumatlarını və tokenləri silir
   static Future<void> clearTokens() async {
+    barcodeNotifier.value = null;
     try {
       await _secureStorage.delete(key: _keyAccessToken);
       await _secureStorage.delete(key: _keyRefreshToken);

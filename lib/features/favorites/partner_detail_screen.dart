@@ -358,57 +358,13 @@ class _PartnerDetailScreenState extends State<PartnerDetailScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              partner?.name ?? '',
-                                              style: TextStyle(
-                                                fontSize: 24,
-                                                fontWeight: FontWeight.bold,
-                                                color: textColor,
-                                              ),
-                                            ),
-                                          ),
-                                          if ((partner?.displayDiscountBadge ??
-                                                      partner?.discount) !=
-                                                  null &&
-                                              (partner!.displayDiscountBadge ??
-                                                      partner.discount)!
-                                                  .isNotEmpty) ...[
-                                            const SizedBox(width: 12),
-                                            Flexible(
-                                              fit: FlexFit.loose,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 6,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.base
-                                                      .withValues(alpha: 0.15),
-                                                  borderRadius:
-                                                      BorderRadius.circular(12),
-                                                ),
-                                                child: Text(
-                                                  partner.displayDiscountBadge ??
-                                                      partner.discount!,
-                                                  softWrap: true,
-                                                  textAlign: TextAlign.center,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: AppColors.base,
-                                                    height: 1.25,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
+                                      Text(
+                                        partner?.name ?? '',
+                                        style: TextStyle(
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.bold,
+                                          color: textColor,
+                                        ),
                                       ),
                                       const SizedBox(height: 8),
                                       Row(

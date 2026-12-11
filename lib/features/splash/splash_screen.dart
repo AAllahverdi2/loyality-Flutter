@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/services/app_version_service.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
 import 'package:loyallig_flutter/features/auth/biometric_lock_screen.dart';
 import 'package:loyallig_flutter/features/auth/login_screen.dart';
@@ -22,18 +23,34 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
   bool _isChecking = true;
   bool _waitingForReconnect = false;
+  bool _waitingForUpdateResolution = false;
 
   @override
   void initState() {
     super.initState();
     NetworkMonitor.instance.reconnectNotifier.addListener(_onReconnected);
+    AppVersionService.instance.stateNotifier.addListener(
+      _onAppUpdateStateChanged,
+    );
     _checkSessionAndBiometrics();
   }
 
   @override
   void dispose() {
     NetworkMonitor.instance.reconnectNotifier.removeListener(_onReconnected);
+    AppVersionService.instance.stateNotifier.removeListener(
+      _onAppUpdateStateChanged,
+    );
     super.dispose();
+  }
+
+  void _onAppUpdateStateChanged() {
+    if (mounted &&
+        _waitingForUpdateResolution &&
+        !AppVersionService.instance.isForceUpdateRequired) {
+      _waitingForUpdateResolution = false;
+      _checkSessionAndBiometrics();
+    }
   }
 
   void _onReconnected() {
@@ -45,6 +62,15 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _checkSessionAndBiometrics() async {
     try {
+      final updateState = await AppVersionService.instance.checkForUpdate(
+        force: true,
+      );
+      if (!mounted) return;
+      if (updateState.isForceRequired) {
+        _waitingForUpdateResolution = true;
+        return;
+      }
+
       final hasSession = await TokenStorage.hasValidSession();
 
       if (!hasSession) {

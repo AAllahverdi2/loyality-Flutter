@@ -10,6 +10,7 @@ import 'package:loyallig_flutter/features/profile/delete_account_screen.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:loyallig_flutter/features/profile/two_factor_auth_screen.dart';
 
 class SecurityScreen extends StatefulWidget {
   final int? initialIndex;
@@ -80,6 +81,14 @@ class _SecurityScreenState extends State<SecurityScreen> {
     Navigator.of(context).push(
       SmoothPageRoute<void>(
         builder: (_) => const PinCodeSettingsScreen(showHeader: true),
+      ),
+    );
+  }
+
+  void _navigateToTwoFactorAuth(BuildContext context) {
+    Navigator.of(context).push(
+      SmoothPageRoute<void>(
+        builder: (_) => TwoFactorAuthScreen(userEmail: _profile?.visibleEmail),
       ),
     );
   }
@@ -360,6 +369,20 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               title: tr('security_tab_set_pin'),
                               subtitle: tr('security_pin_code_subtitle'),
                               onTap: () => _navigateToPinCode(context),
+                              isDark: isDark,
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              textColor: textColor,
+                              secondaryTextColor: secondaryTextColor,
+                            ),
+
+                            // Option 5: İkili təhlükəsizlik (2FA)
+                            _buildSecurityOptionCard(
+                              context: context,
+                              icon: Icons.phonelink_lock_rounded,
+                              title: tr('two_fa_title'),
+                              subtitle: tr('two_fa_security_subtitle'),
+                              onTap: () => _navigateToTwoFactorAuth(context),
                               isDark: isDark,
                               cardBg: cardBg,
                               borderColor: borderColor,
