@@ -24,5 +24,5 @@ class GoogleAuthConfig {
 
   /// iOS üçün xüsusi Client ID:
   static const String iosClientId =
-      '64040398606-nbai3eq756196or5pe8138lqvmcgt6r4.apps.googleusercontent.com';
+      '64040398606-lt353t78unbm9phhdaov40olmn0c0iru.apps.googleusercontent.com';
 }
