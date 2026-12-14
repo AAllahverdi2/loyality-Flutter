@@ -10,6 +10,7 @@ import 'package:loyallig_flutter/features/profile/delete_account_screen.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:loyallig_flutter/features/profile/trusted_devices_screen.dart';
 import 'package:loyallig_flutter/features/profile/two_factor_auth_screen.dart';
 
 class SecurityScreen extends StatefulWidget {
@@ -41,9 +42,11 @@ class _SecurityScreenState extends State<SecurityScreen> {
     }
   }
 
-  Future<void> _loadProfile() async {
+  Future<void> _loadProfile({bool forceRefresh = false}) async {
     try {
-      final loaded = await _profileService.getMyProfile();
+      final loaded = await _profileService.getMyProfile(
+        forceRefresh: forceRefresh,
+      );
       if (!mounted) return;
       setState(() {
         _profile = loaded;
@@ -86,9 +89,25 @@ class _SecurityScreenState extends State<SecurityScreen> {
   }
 
   void _navigateToTwoFactorAuth(BuildContext context) {
+    Navigator.of(context)
+        .push(
+          SmoothPageRoute<void>(
+            builder: (_) =>
+                TwoFactorAuthScreen(userEmail: _profile?.visibleEmail),
+          ),
+        )
+        .then((_) {
+          if (mounted) {
+            setState(() => _profile = ProfileService.cachedProfile ?? _profile);
+            _loadProfile(forceRefresh: true);
+          }
+        });
+  }
+
+  void _navigateToTrustedDevices(BuildContext context) {
     Navigator.of(context).push(
       SmoothPageRoute<void>(
-        builder: (_) => TwoFactorAuthScreen(userEmail: _profile?.visibleEmail),
+        builder: (_) => const TrustedDevicesScreen(),
       ),
     );
   }
@@ -112,6 +131,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     required Color textColor,
     required Color secondaryTextColor,
     int? subtitleMaxLines,
+    String? badgeLabel,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -156,13 +176,44 @@ class _SecurityScreenState extends State<SecurityScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: textColor,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                          if (badgeLabel != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16A34A).withValues(
+                                  alpha: isDark ? 0.20 : 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? const Color(0xFF4ADE80)
+                                      : const Color(0xFF15803D),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -388,9 +439,26 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               borderColor: borderColor,
                               textColor: textColor,
                               secondaryTextColor: secondaryTextColor,
+                              badgeLabel: _profile?.isTwoFactorEnabled == true
+                                  ? tr('login_history_status_active')
+                                  : null,
                             ),
 
-                            // Option 5: Hesabı sil (bütün istifadəçilər üçün)
+                            // Option 6: İcazə verilmiş cihazlar
+                            _buildSecurityOptionCard(
+                              context: context,
+                              icon: Icons.devices_other_rounded,
+                              title: tr('trusted_devices_title'),
+                              subtitle: tr('trusted_devices_security_subtitle'),
+                              onTap: () => _navigateToTrustedDevices(context),
+                              isDark: isDark,
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              textColor: textColor,
+                              secondaryTextColor: secondaryTextColor,
+                            ),
+
+                            // Option 7: Hesabı sil (bütün istifadəçilər üçün)
                             _buildSecurityOptionCard(
                               context: context,
                               icon: Icons.delete_outline_rounded,

@@ -96,26 +96,26 @@ class OtpBoxesController {
       controllers[index].selection =
           TextSelection.collapsed(offset: lastDigit.length);
       if (lastDigit.isNotEmpty) {
-        if (index < 5) {
+        if (code.length == 6) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          onCompleted?.call();
+        } else if (index < 5) {
           focusNodes[index + 1].requestFocus();
         } else {
           focusNodes[index].unfocus();
-          if (code.length == 6) {
-            onCompleted?.call();
-          }
         }
       }
       return;
     }
 
     if (value.isNotEmpty) {
-      if (index < 5) {
+      if (code.length == 6) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        onCompleted?.call();
+      } else if (index < 5) {
         focusNodes[index + 1].requestFocus();
       } else {
         focusNodes[index].unfocus();
-        if (code.length == 6) {
-          onCompleted?.call();
-        }
       }
     } else if (index > 0) {
       focusNodes[index - 1].requestFocus();

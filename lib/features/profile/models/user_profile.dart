@@ -18,6 +18,7 @@ class UserProfile {
   final String? avatarFileName;
   final bool hasPinCode;
   final bool isHideEmail;
+  final bool isTwoFactorEnabled;
 
   const UserProfile({
     this.id,
@@ -37,6 +38,7 @@ class UserProfile {
     this.avatarFileName,
     this.hasPinCode = false,
     this.isHideEmail = false,
+    this.isTwoFactorEnabled = false,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -62,6 +64,8 @@ class UserProfile {
           json['hasPinCode']?.toString().toLowerCase() == 'true',
       isHideEmail: json['isHideEmail'] == true ||
           json['isHideEmail']?.toString().toLowerCase() == 'true',
+      isTwoFactorEnabled: json['isTwoFactorEnabled'] == true ||
+          json['isTwoFactorEnabled']?.toString().toLowerCase() == 'true',
     );
   }
 
@@ -84,7 +88,33 @@ class UserProfile {
       'avatarFileName': avatarFileName,
       'hasPinCode': hasPinCode,
       'isHideEmail': isHideEmail,
+      'isTwoFactorEnabled': isTwoFactorEnabled,
     };
+  }
+
+  UserProfile copyWith({
+    bool? isTwoFactorEnabled,
+  }) {
+    return UserProfile(
+      id: id,
+      email: email,
+      phoneNumber: phoneNumber,
+      barcode: barcode,
+      isPremium: isPremium,
+      authProvider: authProvider,
+      lastLoginAt: lastLoginAt,
+      firstName: firstName,
+      lastName: lastName,
+      fullName: fullName,
+      birthDate: birthDate,
+      gender: gender,
+      genderName: genderName,
+      avatarFileId: avatarFileId,
+      avatarFileName: avatarFileName,
+      hasPinCode: hasPinCode,
+      isHideEmail: isHideEmail,
+      isTwoFactorEnabled: isTwoFactorEnabled ?? this.isTwoFactorEnabled,
+    );
   }
 
   /// Sosial provayderlə (Google/Apple) daxil olub-olmadığını bildirir.

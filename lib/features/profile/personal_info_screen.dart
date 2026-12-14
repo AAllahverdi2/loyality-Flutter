@@ -33,8 +33,19 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   late final TextEditingController _emailController;
   late final TextEditingController _dobController;
 
+  static final RegExp _nameAllowedChars = RegExp(
+    r'[\p{L}\p{M}\s]',
+    unicode: true,
+  );
+  static final RegExp _nameDisallowedChars = RegExp(
+    r'[^\p{L}\p{M}\s]',
+    unicode: true,
+  );
+
   String? _nameError;
+  String? _surnameError;
   String? _phoneError;
+  String? _dobError;
   int? _selectedGender;
   bool _loading = false;
 
@@ -73,39 +84,99 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     return int.tryParse(str);
   }
 
+  static const String _azPhonePrefix = '+994';
+  static const int _azPhoneLocalLength = 9;
+
+  /// İstənilən formatda gələn nömrədən (+994..., 994..., 051..., 51...) 9 rəqəmli lokal hissəni çıxarır
+  static String _extractLocalAzPhone(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    var digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('994') && digits.length > _azPhoneLocalLength) {
+      digits = digits.substring(3);
+    } else if (digits.startsWith('0') &&
+        digits.length == _azPhoneLocalLength + 1) {
+      digits = digits.substring(1);
+    }
+    if (digits.length > _azPhoneLocalLength) {
+      digits = digits.substring(0, _azPhoneLocalLength);
+    }
+    return digits;
+  }
+
   String? _validatePhone(String? value) {
-    if (value == null || value.trim().isEmpty) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) {
       return tr('personal_phone_required');
     }
-    final clean = value.replaceAll(RegExp(r'[\s\-\(\)]'), '');
-    final azPattern = RegExp(r'^(\+?994|0)?(10|50|51|55|60|70|77|99)\d{7}$');
-    final generalPattern = RegExp(r'^\+?[0-9]{9,15}$');
-
-    if (azPattern.hasMatch(clean) || generalPattern.hasMatch(clean)) {
-      return null;
+    if (digits.length != _azPhoneLocalLength) {
+      return tr('personal_phone_error');
     }
-    return tr('personal_phone_error');
+    return null;
   }
 
   String _normalizePhone(String value) {
-    final clean = value.replaceAll(RegExp(r'[\s\-\(\)]'), '');
-    if (clean.startsWith('+994')) return clean;
-    if (clean.startsWith('994')) return '+$clean';
-    if (clean.startsWith('0') && clean.length == 10) {
-      return '+994${clean.substring(1)}';
+    final local = _extractLocalAzPhone(value);
+    return '$_azPhonePrefix$local';
+  }
+
+  ({DateTime? date, String? error}) _validateBirthDate(String rawValue) {
+    final trimmed = rawValue.trim();
+    if (trimmed.isEmpty) {
+      return (date: null, error: null);
     }
-    if (clean.length == 9) {
-      return '+994$clean';
+
+    final cleanText = trimmed.replaceAll('.', '/').replaceAll('-', '/');
+    final parts = cleanText.split('/');
+    if (parts.length != 3 || parts[2].length != 4) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
     }
-    return clean.startsWith('+') ? clean : '+$clean';
+
+    final d = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final y = int.tryParse(parts[2]);
+    if (d == null || m == null || y == null || m < 1 || m > 12 || d < 1 || d > 31) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+
+    final parsed = DateTime(y, m, d);
+    // Mövcud olmayan tarixlərin (məs: 31/02/2000) avtomatik sürüşməsinin qarşısını alırıq
+    if (parsed.year != y || parsed.month != m || parsed.day != d) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final minDate = DateTime(1920, 1, 1);
+
+    if (parsed.isAfter(today)) {
+      return (date: null, error: tr('personal_birth_date_future_error'));
+    }
+    if (parsed.isBefore(minDate)) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+
+    return (date: parsed, error: null);
   }
 
   void _onFieldChanged() {
-    if (_nameError != null || _phoneError != null) {
+    if (_nameError != null || _surnameError != null || _phoneError != null) {
       setState(() {
         _nameError = null;
+        _surnameError = null;
         _phoneError = null;
       });
+    }
+  }
+
+  void _onDobChanged() {
+    final text = _dobController.text.trim();
+    if (text.length == 10) {
+      final result = _validateBirthDate(text);
+      if (result.error != _dobError) {
+        setState(() => _dobError = result.error);
+      }
+    } else if (_dobError != null) {
+      setState(() => _dobError = null);
     }
   }
 
@@ -116,7 +187,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     final p = _profile;
     _nameController = TextEditingController(text: p?.firstName ?? '');
     _surnameController = TextEditingController(text: p?.lastName ?? '');
-    _phoneController = TextEditingController(text: p?.phoneNumber ?? '');
+    _phoneController = TextEditingController(
+      text: _extractLocalAzPhone(p?.phoneNumber),
+    );
     _emailController = TextEditingController(text: p?.email ?? '');
     _dobController = TextEditingController(
       text: _formatDateForDisplay(p?.birthDate),
@@ -125,7 +198,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     _avatarFileId = p?.avatarFileId;
 
     _nameController.addListener(_onFieldChanged);
+    _surnameController.addListener(_onFieldChanged);
     _phoneController.addListener(_onFieldChanged);
+    _dobController.addListener(_onDobChanged);
 
     if (p == null) {
       _loadProfile();
@@ -140,7 +215,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
           _profile = p;
           _nameController.text = p.firstName ?? '';
           _surnameController.text = p.lastName ?? '';
-          _phoneController.text = p.phoneNumber ?? '';
+          _phoneController.text = _extractLocalAzPhone(p.phoneNumber);
           _emailController.text = p.email ?? '';
           _dobController.text = _formatDateForDisplay(p.birthDate);
           _selectedGender = _parseGender(p.gender) ?? _parseGender(p.genderName);
@@ -155,7 +230,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   @override
   void dispose() {
     _nameController.removeListener(_onFieldChanged);
+    _surnameController.removeListener(_onFieldChanged);
     _phoneController.removeListener(_onFieldChanged);
+    _dobController.removeListener(_onDobChanged);
     _nameController.dispose();
     _surnameController.dispose();
     _phoneController.dispose();
@@ -165,33 +242,29 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   }
 
   Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final minDate = DateTime(1920, 1, 1);
+
     DateTime initialDate = DateTime(1995, 1, 1);
-    final text = _dobController.text.trim();
-    if (text.isNotEmpty) {
-      final cleanText = text.replaceAll('.', '/').replaceAll('-', '/');
-      final parts = cleanText.split('/');
-      if (parts.length == 3) {
-        final d = int.tryParse(parts[0]);
-        final m = int.tryParse(parts[1]);
-        final y = int.tryParse(parts[2]);
-        if (d != null &&
-            m != null &&
-            y != null &&
-            y >= 1930 &&
-            y <= DateTime.now().year) {
-          initialDate = DateTime(y, m, d);
+    final validated = _validateBirthDate(_dobController.text);
+    if (validated.date != null) {
+      initialDate = validated.date!;
+    } else {
+      final parsedIso = DateTime.tryParse(_dobController.text.trim());
+      if (parsedIso != null) {
+        final dateOnly = DateTime(parsedIso.year, parsedIso.month, parsedIso.day);
+        if (!dateOnly.isAfter(today) && !dateOnly.isBefore(minDate)) {
+          initialDate = dateOnly;
         }
-      } else {
-        final parsed = DateTime.tryParse(text);
-        if (parsed != null) initialDate = parsed;
       }
     }
 
     final picked = await showAppDatePicker(
       context: context,
       initialDate: initialDate,
-      firstDate: DateTime(1930),
-      lastDate: DateTime.now(),
+      firstDate: minDate,
+      lastDate: today,
     );
 
     if (picked != null) {
@@ -199,6 +272,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       final month = picked.month.toString().padLeft(2, '0');
       final year = picked.year.toString();
       setState(() {
+        _dobError = null;
         _dobController.text = '$day/$month/$year';
       });
     }
@@ -413,35 +487,43 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     String? nameErr;
     if (firstName.isEmpty) {
       nameErr = tr('personal_first_name_error');
+    } else if (_nameDisallowedChars.hasMatch(firstName)) {
+      nameErr = tr('personal_name_letters_only');
+    }
+
+    String? surnameErr;
+    if (lastName.isNotEmpty && _nameDisallowedChars.hasMatch(lastName)) {
+      surnameErr = tr('personal_name_letters_only');
     }
 
     final phoneErr = _validatePhone(phone);
+    final dobValidation = _validateBirthDate(_dobController.text);
+    final dobErr = dobValidation.error;
 
-    if (nameErr != null || phoneErr != null) {
+    if (nameErr != null ||
+        surnameErr != null ||
+        phoneErr != null ||
+        dobErr != null) {
       setState(() {
         _nameError = nameErr;
+        _surnameError = surnameErr;
         _phoneError = phoneErr;
+        _dobError = dobErr;
       });
-      _showSnackbar(nameErr ?? phoneErr!, isError: true);
+      _showSnackbar(nameErr ?? surnameErr ?? phoneErr ?? dobErr!, isError: true);
       return;
     }
 
     setState(() => _loading = true);
 
-    // Tarixi "YYYY-MM-DD" formatına çeviririk
+    // Tarixi təsdiqlənmiş DateTime-dan "YYYY-MM-DD" formatına çeviririk
     String? birthDateFormatted;
-    final dobText = _dobController.text.trim();
-    if (dobText.isNotEmpty) {
-      final cleanText = dobText.replaceAll('.', '/').replaceAll('-', '/');
-      final parts = cleanText.split('/');
-      if (parts.length == 3 && parts[2].length == 4) {
-        final d = parts[0].padLeft(2, '0');
-        final m = parts[1].padLeft(2, '0');
-        final y = parts[2];
-        birthDateFormatted = '$y-$m-$d';
-      } else {
-        birthDateFormatted = dobText;
-      }
+    final validDob = dobValidation.date;
+    if (validDob != null) {
+      final d = validDob.day.toString().padLeft(2, '0');
+      final m = validDob.month.toString().padLeft(2, '0');
+      final y = validDob.year.toString().padLeft(4, '0');
+      birthDateFormatted = '$y-$m-$d';
     }
 
     try {
@@ -703,6 +785,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                             label: tr('personal_first_name'),
                             controller: _nameController,
                             hint: tr('personal_first_name_hint'),
+                            keyboardType: TextInputType.name,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                _nameAllowedChars,
+                              ),
+                            ],
                             error: _nameError,
                             marginBottom: 16,
                           ),
@@ -713,21 +801,29 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                             label: tr('personal_last_name'),
                             controller: _surnameController,
                             hint: tr('personal_last_name_hint'),
+                            keyboardType: TextInputType.name,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                _nameAllowedChars,
+                              ),
+                            ],
+                            error: _surnameError,
                             marginBottom: 16,
                           ),
                         ),
                       ],
                     ),
 
-                    // Phone
+                    // Phone (+994 sabit prefiks + tam 9 rəqəm)
                     CustomInput(
                       label: tr('personal_phone'),
+                      prefixText: _azPhonePrefix,
                       controller: _phoneController,
-                      hint: tr('personal_phone_hint'),
+                      hint: '501234567',
                       error: _phoneError,
-                      keyboardType: TextInputType.phone,
+                      keyboardType: TextInputType.number,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[\d\+\s\-\(\)]')),
+                        _AzLocalPhoneInputFormatter(),
                       ],
                       marginBottom: 16,
                     ),
@@ -859,6 +955,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                       label: tr('personal_birth_date'),
                       controller: _dobController,
                       hint: tr('personal_birth_date_hint'),
+                      error: _dobError,
                       keyboardType: TextInputType.number,
                       inputFormatters: [
                         DateInputFormatter(),
@@ -989,6 +1086,35 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
         size: 54,
         color: isDark ? const Color(0xFF71717A) : const Color(0xFF9CA3AF),
       ),
+    );
+  }
+}
+
+/// +994 prefiksindən sonrakı 9 rəqəmi tənzimləyir (+994... / 051... yapışdırılsa avtomatik təmizləyir)
+class _AzLocalPhoneInputFormatter extends TextInputFormatter {
+  static const int _maxLength = 9;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+
+    // Kopyalanmış tam nömrə (+994513236262, 994513236262 və ya 0513236262) yapışdırıldıqda
+    if (digits.startsWith('994') && digits.length > _maxLength) {
+      digits = digits.substring(3);
+    } else if (digits.startsWith('0') && digits.length == _maxLength + 1) {
+      digits = digits.substring(1);
+    }
+
+    if (digits.length > _maxLength) {
+      digits = digits.substring(0, _maxLength);
+    }
+
+    return TextEditingValue(
+      text: digits,
+      selection: TextSelection.collapsed(offset: digits.length),
     );
   }
 }

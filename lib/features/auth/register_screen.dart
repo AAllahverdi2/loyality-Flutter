@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
@@ -22,6 +23,15 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  static final RegExp _nameAllowedChars = RegExp(
+    r'[\p{L}\p{M}\s]',
+    unicode: true,
+  );
+  static final RegExp _nameDisallowedChars = RegExp(
+    r'[^\p{L}\p{M}\s]',
+    unicode: true,
+  );
+
   final _emailController = TextEditingController();
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
@@ -115,11 +125,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // Ad yoxlanışı
     if (firstName.isEmpty) {
       firstNameErr = tr('auth_first_name_empty');
+    } else if (_nameDisallowedChars.hasMatch(firstName)) {
+      firstNameErr = tr('personal_name_letters_only');
     }
 
     // Soyad yoxlanışı
     if (lastName.isEmpty) {
       lastNameErr = tr('auth_last_name_empty');
+    } else if (_nameDisallowedChars.hasMatch(lastName)) {
+      lastNameErr = tr('personal_name_letters_only');
     }
 
     // Şifrə: minimum 6 simvol, 1 böyük hərf, 1 rəqəm, 1 simvol yoxlanışı
@@ -285,6 +299,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 hint: tr('auth_first_name_hint'),
                 controller: _firstNameController,
                 keyboardType: TextInputType.name,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(_nameAllowedChars),
+                ],
                 error: _firstNameError,
                 marginBottom: 16,
               ),
@@ -295,6 +312,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 hint: tr('auth_last_name_hint'),
                 controller: _lastNameController,
                 keyboardType: TextInputType.name,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(_nameAllowedChars),
+                ],
                 error: _lastNameError,
                 marginBottom: 16,
               ),

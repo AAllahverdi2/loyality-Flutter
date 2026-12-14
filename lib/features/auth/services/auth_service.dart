@@ -60,9 +60,23 @@ class AuthService {
       refreshToken: session.refreshToken,
     );
     await TokenStorage.setHasPinCode(session.hasPinCode);
-    if (kDebugMode) {
-      debugPrint('🔐 [AUTH SESSION READY]: hasPinCode=${session.hasPinCode}');
+    if (session.deviceTrustToken != null &&
+        session.deviceTrustToken!.trim().isNotEmpty) {
+      await TokenStorage.saveDeviceTrustToken(session.deviceTrustToken!);
     }
+    if (kDebugMode) {
+      debugPrint(
+        '🔐 [AUTH SESSION READY]: hasPinCode=${session.hasPinCode}, hasTrustToken=${session.deviceTrustToken != null}',
+      );
+    }
+  }
+
+  Future<String?> _resolveDeviceTrustToken(String? explicitToken) async {
+    final trimmed = explicitToken?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      return trimmed;
+    }
+    return TokenStorage.getDeviceTrustToken();
   }
 
   void _throwIfResponseFailed(dynamic responseData, String fallbackError) {
@@ -90,6 +104,14 @@ class AuthService {
   }) async {
     _throwIfResponseFailed(response.data, fallbackError);
     final session = AuthSession.fromJson(response.data);
+
+    // 2FA təsdiqi tələb olunduqda tam sessiya hələ açılmır
+    if (session.requiresTwoFactor) {
+      if (kDebugMode) {
+        debugPrint('🛡️ [AUTH 2FA REQUIRED]: twoFactorToken received');
+      }
+      return session;
+    }
 
     await SupportChatHubService.instance.stop();
     await NotificationsHubService.instance.stop();
@@ -132,13 +154,60 @@ class AuthService {
   // Giriş (Login) - LoginRequest modeli ilə
   Future<AuthSession> login(LoginRequest request) async {
     try {
+      final trustToken = await _resolveDeviceTrustToken(
+        request.deviceTrustToken,
+      );
+      final effectiveRequest = (trustToken != null && trustToken.isNotEmpty)
+          ? request.copyWith(deviceTrustToken: trustToken)
+          : request;
+
       final response = await _client.post(
         ApiEndpoints.login,
-        data: request.toJson(),
+        data: effectiveRequest.toJson(),
       );
       return await _applyAuthSessionResponse(
         response,
         fallbackError: 'Giriş uğursuz oldu.',
+      );
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // 2FA Giriş Təsdiqi (/api/auth/login/verify-2fa)
+  Future<AuthSession> verifyTwoFactorLogin({
+    required String twoFactorToken,
+    required String code,
+    required bool trustThisDevice,
+    String? deviceId,
+    String? deviceName,
+  }) async {
+    try {
+      var resolvedDeviceId = deviceId?.trim() ?? '';
+      var resolvedDeviceName = deviceName?.trim() ?? '';
+
+      if (resolvedDeviceId.isEmpty) {
+        resolvedDeviceId = await DeviceHelper.getDeviceId();
+      }
+      if (resolvedDeviceName.isEmpty) {
+        resolvedDeviceName = await DeviceHelper.getDeviceName();
+      }
+
+      final payload = <String, dynamic>{
+        'twoFactorToken': twoFactorToken.trim(),
+        'code': code.trim(),
+        'trustThisDevice': trustThisDevice,
+        if (resolvedDeviceId.isNotEmpty) 'deviceId': resolvedDeviceId,
+        if (resolvedDeviceName.isNotEmpty) 'deviceName': resolvedDeviceName,
+      };
+
+      final response = await _client.post(
+        ApiEndpoints.loginVerifyTwoFactor,
+        data: payload,
+      );
+      return await _applyAuthSessionResponse(
+        response,
+        fallbackError: 'İkili təhlükəsizlik kodu təsdiqlənmədi.',
       );
     } catch (e) {
       rethrow;
@@ -167,6 +236,13 @@ class AuthService {
   // Google ilə Giriş API Sorğusu (/api/Auth/google-login)
   Future<AuthSession> loginWithGoogle(GoogleLoginRequest request) async {
     try {
+      final trustToken = await _resolveDeviceTrustToken(
+        request.deviceTrustToken,
+      );
+      final effectiveRequest = (trustToken != null && trustToken.isNotEmpty)
+          ? request.copyWith(deviceTrustToken: trustToken)
+          : request;
+
       if (kDebugMode) {
         debugPrint(
           '🌐 [GOOGLE LOGIN] POST ${ApiEndpoints.baseUrl}${ApiEndpoints.googleLogin}',
@@ -174,7 +250,7 @@ class AuthService {
       }
       final response = await _client.post(
         ApiEndpoints.googleLogin,
-        data: request.toJson(),
+        data: effectiveRequest.toJson(),
       );
       if (kDebugMode) {
         debugPrint(
@@ -230,9 +306,16 @@ class AuthService {
   // Apple ilə Giriş API Sorğusu (/api/auth/apple-login)
   Future<AuthSession> loginWithApple(AppleLoginRequest request) async {
     try {
+      final trustToken = await _resolveDeviceTrustToken(
+        request.deviceTrustToken,
+      );
+      final effectiveRequest = (trustToken != null && trustToken.isNotEmpty)
+          ? request.copyWith(deviceTrustToken: trustToken)
+          : request;
+
       final response = await _client.post(
         ApiEndpoints.appleLogin,
-        data: request.toJson(),
+        data: effectiveRequest.toJson(),
       );
       return await _applyAuthSessionResponse(
         response,

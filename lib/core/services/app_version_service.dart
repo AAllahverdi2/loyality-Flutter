@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -134,10 +133,10 @@ class AppUpdateState {
     if (raw != null && raw.isNotEmpty && !raw.contains('idXXXXXXXXXX')) {
       return raw;
     }
-    if (kIsWeb || Platform.isAndroid) {
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) {
       return defaultAndroidStoreUrl;
     }
-    if (Platform.isIOS) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       return defaultIosStoreUrl;
     }
     return null;
@@ -172,7 +171,10 @@ class AppVersionService {
   }
 
   Future<AppUpdateState> checkForUpdate({bool force = false}) {
-    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    final isMobile =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final isWebDebug = kIsWeb && kDebugMode;
     if (!isMobile && !isWebDebug) {
       return Future<AppUpdateState>.value(const AppUpdateState.none());
@@ -199,7 +201,7 @@ class AppVersionService {
   Future<AppUpdateState> _performCheck() async {
     final platformKey = kIsWeb
         ? 'android'
-        : (Platform.isAndroid ? 'android' : 'ios');
+        : (defaultTargetPlatform == TargetPlatform.android ? 'android' : 'ios');
 
     final dio = Dio(
       BaseOptions(

@@ -179,27 +179,26 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       _codeControllers[index].selection =
           TextSelection.collapsed(offset: lastDigit.length);
       if (lastDigit.isNotEmpty) {
-        if (index < 5) {
+        if (_otpCode.length == 6) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          _handleVerifyCode();
+        } else if (index < 5) {
           _codeFocusNodes[index + 1].requestFocus();
         } else {
           _codeFocusNodes[index].unfocus();
-          if (_otpCode.length == 6) {
-            _handleVerifyCode();
-          }
         }
       }
       return;
     }
 
     if (value.isNotEmpty) {
-      if (index < 5) {
+      if (_otpCode.length == 6) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _handleVerifyCode();
+      } else if (index < 5) {
         _codeFocusNodes[index + 1].requestFocus();
       } else {
         _codeFocusNodes[index].unfocus();
-        // 6 rəqəm tamamlanan kimi avtomatik təsdiqləməyə göndər
-        if (_otpCode.length == 6) {
-          _handleVerifyCode();
-        }
       }
     } else {
       if (index > 0) {

@@ -21,12 +21,14 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppLocalizations.init();
-  await AppTheme.init();
-  await TokenStorage.loadSessionBarcode();
-  await NotificationsStore.instance.initPreferences();
-  await PushNotificationService.instance.init();
+  await Future.wait<void>([
+    AppLocalizations.init(),
+    AppTheme.init(),
+    NotificationsStore.instance.initPreferences(),
+  ]);
   runApp(const MainApp());
+  unawaited(TokenStorage.loadSessionBarcode());
+  unawaited(PushNotificationService.instance.init());
 }
 
 class MainApp extends StatefulWidget {

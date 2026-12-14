@@ -100,6 +100,8 @@ class AppDatePickerDialog extends StatefulWidget {
 }
 
 class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
+  late DateTime _minDate;
+  late DateTime _maxDate;
   late DateTime _selectedDate;
   late TextEditingController _textController;
   late bool _isInputMode;
@@ -108,7 +110,27 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
   @override
   void initState() {
     super.initState();
-    _selectedDate = widget.initialDate;
+    _minDate = DateTime(
+      widget.firstDate.year,
+      widget.firstDate.month,
+      widget.firstDate.day,
+    );
+    _maxDate = DateTime(
+      widget.lastDate.year,
+      widget.lastDate.month,
+      widget.lastDate.day,
+    );
+    var initial = DateTime(
+      widget.initialDate.year,
+      widget.initialDate.month,
+      widget.initialDate.day,
+    );
+    if (initial.isAfter(_maxDate)) {
+      initial = _maxDate;
+    } else if (initial.isBefore(_minDate)) {
+      initial = _minDate;
+    }
+    _selectedDate = initial;
     _isInputMode = widget.initialInputMode;
     final d = _selectedDate.day.toString().padLeft(2, '0');
     final m = _selectedDate.month.toString().padLeft(2, '0');
@@ -139,39 +161,46 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
     return '${dt.day} $mName, $wName';
   }
 
-  DateTime? _parseDateString(String text) {
-    final clean = text.replaceAll('.', '/').replaceAll('-', '/');
+  ({DateTime? date, String? error}) _validateDateString(String text) {
+    final clean = text.trim().replaceAll('.', '/').replaceAll('-', '/');
     final parts = clean.split('/');
-    if (parts.length != 3) return null;
+    if (parts.length != 3 || parts[2].length != 4) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
     final d = int.tryParse(parts[0]);
     final m = int.tryParse(parts[1]);
     final y = int.tryParse(parts[2]);
-    if (d == null || m == null || y == null) return null;
-    if (y < 1920 || y > widget.lastDate.year) return null;
-    if (m < 1 || m > 12) return null;
-    if (d < 1 || d > 31) return null;
-
-    try {
-      final dt = DateTime(y, m, d);
-      if (dt.isAfter(widget.lastDate) || dt.isBefore(widget.firstDate)) {
-        return null;
-      }
-      return dt;
-    } catch (_) {
-      return null;
+    if (d == null || m == null || y == null) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
     }
+    if (m < 1 || m > 12 || d < 1 || d > 31) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+
+    final dt = DateTime(y, m, d);
+    // Məsələn 31/02/2000 kimi mövcud olmayan tarixlərin avtomatik sürüşməsinin qarşısını alırıq
+    if (dt.year != y || dt.month != m || dt.day != d) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+    if (dt.isAfter(_maxDate)) {
+      return (date: null, error: tr('personal_birth_date_future_error'));
+    }
+    if (dt.isBefore(_minDate)) {
+      return (date: null, error: tr('personal_birth_date_invalid'));
+    }
+    return (date: dt, error: null);
   }
 
   void _onConfirm() {
     if (_isInputMode) {
-      final parsed = _parseDateString(_textController.text.trim());
-      if (parsed == null) {
+      final result = _validateDateString(_textController.text);
+      if (result.date == null) {
         setState(() {
-          _errorText = 'Düzgün tarix daxil edin (GG/AA/İİİİ)';
+          _errorText = result.error ?? tr('personal_birth_date_invalid');
         });
         return;
       }
-      Navigator.of(context).pop(parsed);
+      Navigator.of(context).pop(result.date);
     } else {
       Navigator.of(context).pop(_selectedDate);
     }
@@ -225,10 +254,10 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                       _isInputMode = !_isInputMode;
                       _errorText = null;
                       if (!_isInputMode) {
-                        final parsed =
-                            _parseDateString(_textController.text.trim());
-                        if (parsed != null) {
-                          _selectedDate = parsed;
+                        final result =
+                            _validateDateString(_textController.text);
+                        if (result.date != null) {
+                          _selectedDate = result.date!;
                         }
                       }
                     });
@@ -276,12 +305,19 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                         letterSpacing: 2,
                       ),
                       onChanged: (val) {
-                        final parsed = _parseDateString(val);
-                        if (parsed != null) {
+                        final trimmed = val.trim();
+                        if (trimmed.length == 10) {
+                          final result = _validateDateString(trimmed);
                           setState(() {
-                            _selectedDate = parsed;
-                            _errorText = null;
+                            if (result.date != null) {
+                              _selectedDate = result.date!;
+                              _errorText = null;
+                            } else {
+                              _errorText = result.error;
+                            }
                           });
+                        } else if (_errorText != null) {
+                          setState(() => _errorText = null);
                         }
                       },
                       decoration: InputDecoration(
@@ -360,8 +396,8 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                   ),
                   child: CalendarDatePicker(
                     initialDate: _selectedDate,
-                    firstDate: widget.firstDate,
-                    lastDate: widget.lastDate,
+                    firstDate: _minDate,
+                    lastDate: _maxDate,
                     initialCalendarMode: DatePickerMode.day,
                     onDateChanged: (newDate) {
                       setState(() {
