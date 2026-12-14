@@ -1,11 +1,14 @@
 import AudioToolbox
 import Flutter
+import PassKit
 import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PKAddPassesViewControllerDelegate {
   private let notificationChannelName = "com.example.loyallig_flutter/notification_permissions"
+  private let appleWalletChannelName = "com.azeraholding.loyalty/apple_wallet"
+  private var pendingApplePassResult: FlutterResult?
 
   override func application(
     _ application: UIApplication,
@@ -29,6 +32,18 @@ import UserNotifications
       )
       channel.setMethodCallHandler { [weak self] call, result in
         self?.handleNotificationMethod(call: call, result: result)
+      }
+    }
+
+    if let walletRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AppleWalletChannel"
+    ) {
+      let walletChannel = FlutterMethodChannel(
+        name: appleWalletChannelName,
+        binaryMessenger: walletRegistrar.messenger()
+      )
+      walletChannel.setMethodCallHandler { [weak self] call, result in
+        self?.handleAppleWalletMethod(call: call, result: result)
       }
     }
   }
@@ -149,6 +164,157 @@ import UserNotifications
       UIApplication.shared.open(url, options: [:]) { success in
         result(success)
       }
+    }
+  }
+
+  // MARK: - Apple Wallet (PassKit)
+
+  private func handleAppleWalletMethod(
+    call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    switch call.method {
+    case "canAddPasses":
+      DispatchQueue.main.async {
+        result(PKAddPassesViewController.canAddPasses())
+      }
+    case "addPass":
+      presentAppleWalletPass(call: call, result: result)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func presentAppleWalletPass(
+    call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        result(
+          FlutterError(
+            code: "INTERNAL_ERROR",
+            message: "AppDelegate unavailable.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      guard PKAddPassesViewController.canAddPasses() else {
+        result(
+          FlutterError(
+            code: "UNAVAILABLE",
+            message: "Apple Wallet is not available on this device.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      if self.pendingApplePassResult != nil {
+        result(
+          FlutterError(
+            code: "ALREADY_IN_PROGRESS",
+            message: "An Apple Wallet sheet is already being presented.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      let typedData: FlutterStandardTypedData?
+      if let args = call.arguments as? [String: Any] {
+        typedData = args["passData"] as? FlutterStandardTypedData
+      } else {
+        typedData = call.arguments as? FlutterStandardTypedData
+      }
+
+      guard let passBytes = typedData?.data, !passBytes.isEmpty else {
+        result(
+          FlutterError(
+            code: "INVALID_ARGUMENTS",
+            message: "Missing or empty .pkpass data.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      let pass: PKPass
+      do {
+        pass = try PKPass(data: passBytes)
+      } catch {
+        result(
+          FlutterError(
+            code: "INVALID_PASS",
+            message: "Invalid Apple Wallet pass: \(error.localizedDescription)",
+            details: nil
+          )
+        )
+        return
+      }
+
+      guard let addPassesVC = PKAddPassesViewController(pass: pass) else {
+        result(
+          FlutterError(
+            code: "PRESENTATION_FAILED",
+            message: "Unable to create Apple Wallet pass view controller.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      guard let presenter = self.topMostViewController() else {
+        result(
+          FlutterError(
+            code: "PRESENTATION_FAILED",
+            message: "No active view controller found to present Apple Wallet.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      addPassesVC.delegate = self
+      addPassesVC.isModalInPresentation = true
+      self.pendingApplePassResult = result
+      presenter.present(addPassesVC, animated: true, completion: nil)
+    }
+  }
+
+  private func topMostViewController() -> UIViewController? {
+    let windowScenes = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+    let activeScene = windowScenes.first(where: { $0.activationState == .foregroundActive })
+      ?? windowScenes.first(where: { $0.activationState == .foregroundInactive })
+      ?? windowScenes.first
+
+    let keyWindow = activeScene?.windows.first(where: { $0.isKeyWindow })
+      ?? activeScene?.windows.first
+      ?? self.window
+
+    guard var top = keyWindow?.rootViewController else { return nil }
+    while let presented = top.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
+  private func finishPendingApplePassResult(_ value: Any?) {
+    let callback = pendingApplePassResult
+    pendingApplePassResult = nil
+    callback?(value)
+  }
+
+  func addPassesViewControllerDidFinish(_ controller: PKAddPassesViewController) {
+    if controller.presentingViewController != nil {
+      controller.dismiss(animated: true) { [weak self] in
+        self?.finishPendingApplePassResult(true)
+      }
+    } else {
+      finishPendingApplePassResult(true)
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
@@ -230,5 +232,60 @@ class WalletService {
     }
 
     throw Exception(tr('wallet_google_pass_error'));
+  }
+
+  /// Apple Wallet loyallıq kartının .pkpass baytlarını gətirir (GET /api/Wallet/apple-pass)
+  Future<Uint8List> getAppleWalletPassBytes() async {
+    final response = await _client.get(ApiEndpoints.walletApplePass);
+    final data = response.data;
+
+    if (data is Uint8List && data.isNotEmpty) {
+      return data;
+    }
+
+    if (data is Map) {
+      if (data['isSuccess'] == false) {
+        final errMsg = data['errorMessage']?.toString().trim() ??
+            data['message']?.toString().trim();
+        throw Exception(
+          (errMsg != null && errMsg.isNotEmpty)
+              ? errMsg
+              : tr('wallet_apple_pass_error'),
+        );
+      }
+
+      final result = data['result'] ?? data['data'];
+      String? rawBase64;
+      if (result is Map) {
+        rawBase64 = (result['passBase64'] ??
+                result['passData'] ??
+                result['base64'])
+            ?.toString();
+      } else if (result is String) {
+        rawBase64 = result;
+      } else {
+        rawBase64 = (data['passBase64'] ?? data['passData'])?.toString();
+      }
+
+      if (rawBase64 != null && rawBase64.trim().isNotEmpty) {
+        var cleaned = rawBase64.trim();
+        final commaIdx = cleaned.indexOf(',');
+        if (cleaned.startsWith('data:') && commaIdx != -1) {
+          cleaned = cleaned.substring(commaIdx + 1);
+        }
+        cleaned = cleaned.replaceAll(RegExp(r'\s+'), '');
+
+        try {
+          final bytes = base64.decode(base64.normalize(cleaned));
+          if (bytes.isNotEmpty) {
+            return Uint8List.fromList(bytes);
+          }
+        } on FormatException {
+          throw Exception(tr('wallet_apple_invalid_pass'));
+        }
+      }
+    }
+
+    throw Exception(tr('wallet_apple_pass_error'));
   }
 }

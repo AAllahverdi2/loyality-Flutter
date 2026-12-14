@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/services/apple_wallet_service.dart';
 import 'package:loyallig_flutter/core/services/biometric_service.dart';
 import 'package:loyallig_flutter/features/history/services/wallet_service.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
@@ -74,7 +75,7 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
   String? _resolvedBarcode;
   double? _coinBalance;
   bool _loadingGoogle = false;
-  bool _showApplePendingNotice = false;
+  bool _loadingApple = false;
   String? _errorMessage;
 
   @override
@@ -117,13 +118,12 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
   }
 
   Future<void> _handleAddGoogleTap() async {
-    if (_loadingGoogle) return;
+    if (_loadingGoogle || _loadingApple) return;
     unawaited(HapticFeedback.lightImpact().catchError((_) {}));
 
     setState(() {
       _loadingGoogle = true;
       _errorMessage = null;
-      _showApplePendingNotice = false;
     });
 
     try {
@@ -164,13 +164,44 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
     }
   }
 
-  void _handleAddAppleTap() {
-    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
-    // Apple Wallet (GET /api/Wallet/apple-pass) sertifikatı hazır olduqda bura qoşulacaq.
+  Future<void> _handleAddAppleTap() async {
+    if (_loadingApple || _loadingGoogle) return;
+    unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+
+    if (!AppleWalletService.instance.isSupportedPlatform) {
+      setState(() {
+        _errorMessage = tr('wallet_apple_ios_only');
+      });
+      return;
+    }
+
     setState(() {
+      _loadingApple = true;
       _errorMessage = null;
-      _showApplePendingNotice = true;
     });
+
+    try {
+      final canAdd = await AppleWalletService.instance.canAddPasses();
+      if (!canAdd) {
+        throw Exception(tr('wallet_apple_not_supported'));
+      }
+
+      final passBytes = await _walletService.getAppleWalletPassBytes();
+      await AppleWalletService.instance.addPass(passBytes);
+
+      if (!mounted) return;
+      setState(() => _loadingApple = false);
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingApple = false;
+        _errorMessage = ProfileService.extractErrorMessage(
+          e,
+          tr('wallet_apple_pass_error'),
+        );
+      });
+    }
   }
 
   @override
@@ -282,7 +313,7 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                   label: tr('wallet_add_apple'),
                   isApple: true,
                   isDark: isDark,
-                  loading: false,
+                  loading: _loadingApple,
                   onTap: _handleAddAppleTap,
                 ),
               ],
@@ -347,52 +378,7 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                           ],
                         ),
                       )
-                    : _showApplePendingNotice
-                        ? Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(top: 14),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.base.withValues(
-                                alpha: isDark ? 0.14 : 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppColors.base.withValues(
-                                  alpha: isDark ? 0.30 : 0.20,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 18,
-                                  color: isDark
-                                      ? const Color(0xFFF87171)
-                                      : AppColors.base,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    tr('wallet_apple_coming_soon_hint'),
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      height: 1.4,
-                                      color: isDark
-                                          ? const Color(0xFFE4E4E7)
-                                          : const Color(0xFF374151),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : const SizedBox.shrink(),
+                    : const SizedBox.shrink(),
               ),
             ],
           ),

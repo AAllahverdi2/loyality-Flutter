@@ -701,5 +701,10 @@
   "bonuses_time_years_ago": "{count} г. назад",
   "wallet_google_pass_error": "Не удалось получить ссылку для Google Wallet",
   "wallet_open_url_error": "Не удалось открыть Google Wallet",
-  "wallet_apple_coming_soon_hint": "Поддержка Apple Wallet станет доступна после активации сертификата."
+  "wallet_apple_coming_soon_hint": "Поддержка Apple Wallet станет доступна после активации сертификата.",
+  "wallet_apple_pass_error": "Не удалось создать карту Apple Wallet",
+  "wallet_apple_open_error": "Не удалось открыть Apple Wallet",
+  "wallet_apple_invalid_pass": "Файл карты Apple Wallet недействителен",
+  "wallet_apple_not_supported": "Apple Wallet не поддерживается на этом устройстве",
+  "wallet_apple_ios_only": "Apple Wallet доступен только на устройствах iPhone"
 }
