@@ -136,27 +136,26 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         offset: lastDigit.length,
       );
       if (lastDigit.isNotEmpty) {
-        if (index < 5) {
+        if (_otpCode.length == 6) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          _handleVerify();
+        } else if (index < 5) {
           _focusNodes[index + 1].requestFocus();
         } else {
           _focusNodes[index].unfocus();
-          if (_otpCode.length == 6) {
-            _handleVerify();
-          }
         }
       }
       return;
     }
 
     if (value.isNotEmpty) {
-      if (index < 5) {
+      if (_otpCode.length == 6) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _handleVerify();
+      } else if (index < 5) {
         _focusNodes[index + 1].requestFocus();
       } else {
         _focusNodes[index].unfocus();
-        // 6 rəqəm tamamlanan kimi avtomatik təsdiqləməyə göndər
-        if (_otpCode.length == 6) {
-          _handleVerify();
-        }
       }
     } else {
       // İstifadəçi rəqəmi sildikdə (backspace) əvvəlki qutuya qayıt

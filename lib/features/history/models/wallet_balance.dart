@@ -12,11 +12,15 @@ class WalletBalance {
   });
 
   factory WalletBalance.fromJson(Map<String, dynamic> json) {
+    final rawTotal = json['totalCoinBalance'] ?? json['coinBalance'];
+    final parsedBalance = rawTotal is num
+        ? rawTotal.toDouble()
+        : double.tryParse(rawTotal?.toString() ?? '') ?? 0.0;
     return WalletBalance(
       walletId: json['walletId']?.toString() ?? '',
       userId: json['userId']?.toString() ?? '',
-      coinBalance: (json['coinBalance'] as num?)?.toDouble() ?? 0.0,
-      isActive: json['isActive'] as bool? ?? false,
+      coinBalance: parsedBalance,
+      isActive: json['isActive'] as bool? ?? true,
     );
   }
 

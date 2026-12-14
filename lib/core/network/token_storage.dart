@@ -8,6 +8,7 @@ class TokenStorage {
 
   static const _keyAccessToken = 'auth_access_token';
   static const _keyRefreshToken = 'auth_refresh_token';
+  static const _keyDeviceTrustToken = 'auth_device_trust_token';
   static const _keyUserBarcode = 'user_barcode';
   static const _keyBiometricEnabled = 'biometric_auth_enabled';
   static const _keyBiometricPrompted = 'biometric_prompted_after_login';
@@ -68,17 +69,19 @@ class TokenStorage {
     required String accessToken,
     String? refreshToken,
   }) async {
-    try {
-      await _secureStorage
-          .write(key: _keyAccessToken, value: accessToken)
-          .timeout(_secureStorageTimeout);
-      if (refreshToken != null && refreshToken.isNotEmpty) {
+    if (!kIsWeb) {
+      try {
         await _secureStorage
-            .write(key: _keyRefreshToken, value: refreshToken)
+            .write(key: _keyAccessToken, value: accessToken)
             .timeout(_secureStorageTimeout);
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          await _secureStorage
+              .write(key: _keyRefreshToken, value: refreshToken)
+              .timeout(_secureStorageTimeout);
+        }
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] Secure storage write error: $e');
       }
-    } catch (e) {
-      debugPrint('⚠️ [TokenStorage] Secure storage write error: $e');
     }
 
     // Geriye uyğunluq üçün SharedPreferences-ə də yazırıq
@@ -93,22 +96,24 @@ class TokenStorage {
 
   /// Access Token-i oxuyur (Əvvəlcə SecureStorage, tapılmazsa SharedPreferences)
   static Future<String?> getAccessToken() async {
-    try {
-      final token = await _secureStorage
-          .read(key: _keyAccessToken)
-          .timeout(_secureStorageTimeout);
-      if (token != null && token.trim().isNotEmpty) {
-        return token;
+    if (!kIsWeb) {
+      try {
+        final token = await _secureStorage
+            .read(key: _keyAccessToken)
+            .timeout(_secureStorageTimeout);
+        if (token != null && token.trim().isNotEmpty) {
+          return token;
+        }
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] Secure storage read error: $e');
       }
-    } catch (e) {
-      debugPrint('⚠️ [TokenStorage] Secure storage read error: $e');
     }
 
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(_keyAccessToken);
       // Köhnə versiyadan gələn tokeni avtomatik SecureStorage-ə miqrasiya edirik
-      if (token != null && token.isNotEmpty) {
+      if (!kIsWeb && token != null && token.isNotEmpty) {
         await _secureStorage
             .write(key: _keyAccessToken, value: token)
             .timeout(_secureStorageTimeout);
@@ -121,21 +126,23 @@ class TokenStorage {
 
   /// Refresh Token-i oxuyur
   static Future<String?> getRefreshToken() async {
-    try {
-      final token = await _secureStorage
-          .read(key: _keyRefreshToken)
-          .timeout(_secureStorageTimeout);
-      if (token != null && token.trim().isNotEmpty) {
-        return token;
+    if (!kIsWeb) {
+      try {
+        final token = await _secureStorage
+            .read(key: _keyRefreshToken)
+            .timeout(_secureStorageTimeout);
+        if (token != null && token.trim().isNotEmpty) {
+          return token;
+        }
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] Secure storage read error: $e');
       }
-    } catch (e) {
-      debugPrint('⚠️ [TokenStorage] Secure storage read error: $e');
     }
 
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(_keyRefreshToken);
-      if (token != null && token.isNotEmpty) {
+      if (!kIsWeb && token != null && token.isNotEmpty) {
         await _secureStorage
             .write(key: _keyRefreshToken, value: token)
             .timeout(_secureStorageTimeout);
@@ -154,16 +161,76 @@ class TokenStorage {
     return refresh != null && refresh.trim().isNotEmpty;
   }
 
+  /// 2FA "Bu cihaza güvən" tokenini təhlükəsiz saxlayır (30 gün etibarlıdır; logout zamanı SİLİNMİR)
+  static Future<void> saveDeviceTrustToken(String token) async {
+    final clean = token.trim();
+    if (clean.isEmpty) return;
+    if (!kIsWeb) {
+      try {
+        await _secureStorage
+            .write(key: _keyDeviceTrustToken, value: clean)
+            .timeout(_secureStorageTimeout);
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] DeviceTrustToken write error: $e');
+      }
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyDeviceTrustToken, clean);
+    } catch (_) {}
+  }
+
+  /// Saxlanmış 2FA deviceTrustToken-i oxuyur
+  static Future<String?> getDeviceTrustToken() async {
+    if (!kIsWeb) {
+      try {
+        final token = await _secureStorage
+            .read(key: _keyDeviceTrustToken)
+            .timeout(_secureStorageTimeout);
+        if (token != null && token.trim().isNotEmpty) {
+          return token.trim();
+        }
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] DeviceTrustToken read error: $e');
+      }
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_keyDeviceTrustToken);
+      if (token != null && token.trim().isNotEmpty) {
+        return token.trim();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Yalnız 2FA deaktiv edildikdə və ya cari cihazın trust-ı ləğv olunduqda silinir
+  static Future<void> clearDeviceTrustToken() async {
+    if (!kIsWeb) {
+      try {
+        await _secureStorage
+            .delete(key: _keyDeviceTrustToken)
+            .timeout(_secureStorageTimeout);
+      } catch (_) {}
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyDeviceTrustToken);
+    } catch (_) {}
+  }
+
   static Future<void> saveBarcode(String barcode) async {
     final clean = barcode.trim();
     if (clean.isEmpty) return;
 
     barcodeNotifier.value = clean;
-    try {
-      await _secureStorage
-          .write(key: _keyUserBarcode, value: clean)
-          .timeout(_secureStorageTimeout);
-    } catch (_) {}
+    if (!kIsWeb) {
+      try {
+        await _secureStorage
+            .write(key: _keyUserBarcode, value: clean)
+            .timeout(_secureStorageTimeout);
+      } catch (_) {}
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyUserBarcode, clean);
@@ -171,16 +238,18 @@ class TokenStorage {
   }
 
   static Future<String?> getBarcode() async {
-    try {
-      final b = await _secureStorage
-          .read(key: _keyUserBarcode)
-          .timeout(_secureStorageTimeout);
-      if (b != null && b.trim().isNotEmpty) {
-        final clean = b.trim();
-        barcodeNotifier.value = clean;
-        return clean;
-      }
-    } catch (_) {}
+    if (!kIsWeb) {
+      try {
+        final b = await _secureStorage
+            .read(key: _keyUserBarcode)
+            .timeout(_secureStorageTimeout);
+        if (b != null && b.trim().isNotEmpty) {
+          final clean = b.trim();
+          barcodeNotifier.value = clean;
+          return clean;
+        }
+      } catch (_) {}
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final b = prefs.getString(_keyUserBarcode);
@@ -332,16 +401,18 @@ class TokenStorage {
   /// Çıxış zamanı bütün sessiya məlumatlarını və tokenləri silir
   static Future<void> clearTokens() async {
     barcodeNotifier.value = null;
-    try {
-      await _secureStorage.delete(key: _keyAccessToken);
-      await _secureStorage.delete(key: _keyRefreshToken);
-      await _secureStorage.delete(key: _keyUserBarcode);
-      await _secureStorage.delete(key: _keyBiometricEnabled);
-      await _secureStorage.delete(key: _keyBiometricPrompted);
-      await _secureStorage.delete(key: _keyPinCode);
-      await _secureStorage.delete(key: _keyHasPinCode);
-    } catch (e) {
-      debugPrint('⚠️ [TokenStorage] Clear secure storage error: $e');
+    if (!kIsWeb) {
+      try {
+        await _secureStorage.delete(key: _keyAccessToken);
+        await _secureStorage.delete(key: _keyRefreshToken);
+        await _secureStorage.delete(key: _keyUserBarcode);
+        await _secureStorage.delete(key: _keyBiometricEnabled);
+        await _secureStorage.delete(key: _keyBiometricPrompted);
+        await _secureStorage.delete(key: _keyPinCode);
+        await _secureStorage.delete(key: _keyHasPinCode);
+      } catch (e) {
+        debugPrint('⚠️ [TokenStorage] Clear secure storage error: $e');
+      }
     }
 
     try {

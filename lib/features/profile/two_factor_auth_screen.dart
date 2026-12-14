@@ -1,11 +1,19 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
+import 'package:loyallig_flutter/core/utils/device_helper.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
+import 'package:loyallig_flutter/features/profile/models/two_factor_models.dart';
+import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:loyallig_flutter/features/profile/services/security_settings_service.dart';
+import 'package:loyallig_flutter/features/profile/trusted_devices_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class TwoFactorAuthScreen extends StatefulWidget {
   const TwoFactorAuthScreen({
@@ -22,10 +30,15 @@ class TwoFactorAuthScreen extends StatefulWidget {
 enum _TwoFactorStep { setupQr, verifyCode, activated }
 
 class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
-  // Mock quraşdırma açarı — backend 2FA endpoint-i qoşulanda serverdən gələcək
-  static const String _mockSetupKey = 'QN4QUERLWAE2IAF5NTJXW4XGUPM267MN';
+  final SecuritySettingsService _service = SecuritySettingsService();
+
+  bool _loadingInitial = true;
+  String? _loadError;
 
   _TwoFactorStep _step = _TwoFactorStep.setupQr;
+  TwoFactorSetupData? _setupData;
+  int _trustedDevicesCount = 0;
+
   bool _keyCopied = false;
   Timer? _copyResetTimer;
 
@@ -39,16 +52,28 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     (_) => FocusNode(),
   );
   int _activeDigitIndex = -1;
+  bool _trustThisDevice = false;
   String? _codeError;
   bool _verifying = false;
 
-  String get _otpAuthUri {
-    final account = (widget.userEmail != null &&
-            widget.userEmail!.trim().isNotEmpty)
-        ? Uri.encodeComponent(widget.userEmail!.trim())
-        : 'user%40azera.az';
-    return 'otpauth://totp/Azera%20Loyalliq:$account'
-        '?secret=$_mockSetupKey&issuer=Azera%20Loyalliq&algorithm=SHA1&digits=6&period=30';
+  String get _qrPayload {
+    final uri = _setupData?.authenticatorUri.trim() ?? '';
+    if (uri.isNotEmpty) return uri;
+    final key = _setupData?.copyKey ?? '';
+    final issuerRaw = (_setupData?.issuer != null &&
+            _setupData!.issuer!.trim().isNotEmpty)
+        ? _setupData!.issuer!.trim()
+        : 'Azera Loyalliq';
+    final accountRaw = (_setupData?.accountName != null &&
+            _setupData!.accountName!.trim().isNotEmpty)
+        ? _setupData!.accountName!.trim()
+        : (widget.userEmail?.trim() ?? '');
+    final encodedIssuer = Uri.encodeComponent(issuerRaw);
+    final label = accountRaw.isNotEmpty
+        ? '$encodedIssuer:${Uri.encodeComponent(accountRaw)}'
+        : encodedIssuer;
+    return 'otpauth://totp/$label'
+        '?secret=$key&issuer=$encodedIssuer&algorithm=SHA1&digits=6&period=30';
   }
 
   @override
@@ -65,6 +90,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
         }
       });
     }
+    _initializeTwoFactor();
   }
 
   @override
@@ -79,8 +105,68 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     super.dispose();
   }
 
+  Future<void> _initializeTwoFactor() async {
+    setState(() {
+      _loadingInitial = true;
+      _loadError = null;
+    });
+
+    try {
+      final status = await _service.getTwoFactorStatus();
+      if (!mounted) return;
+
+      if (status.isEnabled) {
+        setState(() {
+          _trustedDevicesCount = status.trustedDevicesCount;
+          _step = _TwoFactorStep.activated;
+          _loadingInitial = false;
+        });
+        return;
+      }
+
+      final setup = await _service.setupTwoFactor();
+      if (!mounted) return;
+      for (final c in _digitControllers) {
+        c.clear();
+      }
+      setState(() {
+        _setupData = setup;
+        _trustedDevicesCount = status.trustedDevicesCount;
+        _trustThisDevice = false;
+        _codeError = null;
+        _step = _TwoFactorStep.setupQr;
+        _loadingInitial = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingInitial = false;
+        _loadError = ProfileService.extractErrorMessage(
+          e,
+          tr('two_fa_load_error'),
+        );
+      });
+    }
+  }
+
+  Future<void> _refreshStatusOnly() async {
+    try {
+      final status = await _service.getTwoFactorStatus();
+      if (!mounted) return;
+      setState(() {
+        _trustedDevicesCount = status.trustedDevicesCount;
+      });
+      if (!status.isEnabled) {
+        await _initializeTwoFactor();
+      }
+    } catch (_) {}
+  }
+
   Future<void> _copySetupKey() async {
-    await Clipboard.setData(const ClipboardData(text: _mockSetupKey));
+    final key = _setupData?.copyKey ?? '';
+    if (key.isEmpty) return;
+
+    await Clipboard.setData(ClipboardData(text: key));
     unawaited(HapticFeedback.lightImpact().catchError((_) {}));
 
     _copyResetTimer?.cancel();
@@ -92,30 +178,57 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
       }
     });
 
+    _showSnack(tr('two_fa_key_copied'), isSuccess: true);
+  }
+
+  Future<void> _openInAuthenticatorApp() async {
+    final rawUri = _qrPayload;
+    final uri = Uri.tryParse(rawUri);
+    if (uri == null) return;
+
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        _showSnack(tr('two_fa_open_app_unavailable'));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack(tr('two_fa_open_app_unavailable'));
+      }
+    }
+  }
+
+  void _showSnack(String message, {bool isSuccess = false, bool isError = false}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
         SnackBar(
           content: Row(
             children: [
-              const Icon(
-                Icons.check_circle_rounded,
-                size: 18,
-                color: Color(0xFF4ADE80),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(tr('two_fa_key_copied'))),
+              if (isSuccess) ...[
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: Color(0xFF4ADE80),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(child: Text(message)),
             ],
           ),
+          backgroundColor: isError ? AppColors.error : null,
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 1800),
+          duration: const Duration(milliseconds: 2200),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
         ),
       );
-    }
   }
 
   void _goToVerifyStep() {
@@ -139,20 +252,59 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     });
   }
 
+  String get _currentCode =>
+      _digitControllers.map((c) => c.text.trim()).join();
+
+  void _applyPastedDigits(String rawDigits) {
+    final digits = rawDigits.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return;
+
+    final count = digits.length > 6 ? 6 : digits.length;
+    for (var i = 0; i < 6; i++) {
+      _digitControllers[i].text = i < count ? digits[i] : '';
+    }
+
+    if (_codeError != null) {
+      setState(() => _codeError = null);
+    }
+
+    if (count >= 6) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      unawaited(_submitVerifyCode());
+    } else {
+      _digitFocusNodes[count].requestFocus();
+      _digitControllers[count].selection = TextSelection.collapsed(
+        offset: _digitControllers[count].text.length,
+      );
+    }
+  }
+
   void _onDigitChanged(int index, String value) {
     final digitsOnly = value.replaceAll(RegExp(r'[^0-9]'), '');
 
     if (digitsOnly.length > 1) {
-      // 6 rəqəmli kod yapışdırılanda bütün xanalara paylayırıq
-      for (var i = 0; i < 6; i++) {
-        _digitControllers[i].text = i < digitsOnly.length ? digitsOnly[i] : '';
+      if (digitsOnly.length > 2) {
+        final clean = digitsOnly.length > 6
+            ? digitsOnly.substring(digitsOnly.length - 6)
+            : digitsOnly;
+        _applyPastedDigits(clean);
+        return;
       }
-      final nextIndex = digitsOnly.length.clamp(0, 5);
-      _digitFocusNodes[nextIndex].requestFocus();
+
+      final lastDigit = digitsOnly[digitsOnly.length - 1];
+      _digitControllers[index].text = lastDigit;
+      _digitControllers[index].selection = const TextSelection.collapsed(
+        offset: 1,
+      );
       if (_codeError != null) {
         setState(() => _codeError = null);
       }
-      if (digitsOnly.length >= 6) {
+      if (_currentCode.length == 6) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        unawaited(_submitVerifyCode());
+      } else if (index < 5) {
+        _digitFocusNodes[index + 1].requestFocus();
+      } else {
         FocusManager.instance.primaryFocus?.unfocus();
       }
       return;
@@ -169,12 +321,17 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
       setState(() => _codeError = null);
     }
 
-    if (digitsOnly.isNotEmpty && index < 5) {
-      _digitFocusNodes[index + 1].requestFocus();
-    } else if (digitsOnly.isEmpty && index > 0) {
+    if (digitsOnly.isNotEmpty) {
+      if (_currentCode.length == 6) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        unawaited(_submitVerifyCode());
+      } else if (index < 5) {
+        _digitFocusNodes[index + 1].requestFocus();
+      } else {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+    } else if (index > 0) {
       _digitFocusNodes[index - 1].requestFocus();
-    } else if (digitsOnly.isNotEmpty && index == 5) {
-      FocusManager.instance.primaryFocus?.unfocus();
     }
   }
 
@@ -187,35 +344,78 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
       return;
     }
 
+    FocusManager.instance.primaryFocus?.unfocus();
     unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
     setState(() {
       _codeError = null;
       _verifying = true;
     });
 
-    // Mock təsdiqləmə gecikməsi — backend qoşulanda real API sorğusu olacaq
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-    if (!mounted) return;
-    setState(() {
-      _verifying = false;
-      _step = _TwoFactorStep.activated;
-    });
+    try {
+      final deviceId = await DeviceHelper.getDeviceId();
+      final deviceName = await DeviceHelper.getDeviceName();
+
+      await _service.enableTwoFactor(
+        code: code,
+        trustThisDevice: _trustThisDevice,
+        deviceId: deviceId,
+        deviceName: deviceName,
+      );
+
+      // Aktiv status və trustedDevicesCount-u serverdən yeniləyirik
+      int updatedTrustedCount = _trustThisDevice ? 1 : 0;
+      try {
+        final status = await _service.getTwoFactorStatus();
+        updatedTrustedCount = status.trustedDevicesCount;
+      } catch (_) {}
+
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _trustedDevicesCount = updatedTrustedCount;
+        _step = _TwoFactorStep.activated;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _codeError = ProfileService.extractErrorMessage(
+          e,
+          tr('two_fa_enable_failed'),
+        );
+      });
+    }
   }
 
-  void _resetMockFlow() {
-    for (final c in _digitControllers) {
-      c.clear();
+  Future<void> _openTrustedDevices() async {
+    await Navigator.of(context).push(
+      SmoothPageRoute<void>(
+        builder: (_) => const TrustedDevicesScreen(),
+      ),
+    );
+    if (mounted) {
+      await _refreshStatusOnly();
     }
-    setState(() {
-      _codeError = null;
-      _step = _TwoFactorStep.setupQr;
-    });
+  }
+
+  Future<void> _showDisableDialog() async {
+    final disabled = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (_) => _DisableTwoFactorDialog(service: _service),
+    );
+
+    if (disabled == true && mounted) {
+      _showSnack(tr('two_fa_disabled_success'), isSuccess: true);
+      await _initializeTwoFactor();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = isDark ? const Color(0xFF000000) : const Color(0xFFF6F7F9);
+    final backgroundColor =
+        isDark ? const Color(0xFF000000) : const Color(0xFFF6F7F9);
     final textColor = isDark ? Colors.white : const Color(0xFF111827);
     final secondaryTextColor =
         isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
@@ -238,7 +438,9 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                       center: Alignment.topCenter,
                       radius: 0.9,
                       colors: [
-                        (_step == _TwoFactorStep.activated
+                        (!_loadingInitial &&
+                                _loadError == null &&
+                                _step == _TwoFactorStep.activated
                                 ? const Color(0xFF16A34A)
                                 : AppColors.base)
                             .withValues(alpha: isDark ? 0.17 : 0.07),
@@ -263,7 +465,9 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                       children: [
                         GestureDetector(
                           onTap: () {
-                            if (_step == _TwoFactorStep.verifyCode) {
+                            if (!_loadingInitial &&
+                                _loadError == null &&
+                                _step == _TwoFactorStep.verifyCode) {
                               _backToQrStep();
                             } else {
                               Navigator.of(context).pop();
@@ -309,7 +513,9 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                   ),
 
                   // Addım göstəricisi (Step 1 / Step 2)
-                  if (_step != _TwoFactorStep.activated)
+                  if (!_loadingInitial &&
+                      _loadError == null &&
+                      _step != _TwoFactorStep.activated)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
                       child: _StepProgressBar(
@@ -320,73 +526,154 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
 
                   // Məzmun — bir ekrana rahat sığır, yalnız klaviatura/çox kiçik ekranda sürüşdürülür
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final availableHeight = constraints.maxHeight;
-                        final qrSize =
-                            (availableHeight * 0.24).clamp(112.0, 144.0);
+                    child: _loadingInitial
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.base,
+                            ),
+                          )
+                        : _loadError != null
+                            ? _buildLoadError(
+                                isDark: isDark,
+                                textColor: textColor,
+                                secondaryTextColor: secondaryTextColor,
+                              )
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final availableHeight = constraints.maxHeight;
+                                  final qrSize = (availableHeight * 0.24)
+                                      .clamp(112.0, 144.0);
 
-                        return SingleChildScrollView(
-                          physics: const ClampingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: (availableHeight - 18).clamp(
-                                0.0,
-                                double.infinity,
+                                  return SingleChildScrollView(
+                                    physics: const ClampingScrollPhysics(),
+                                    padding:
+                                        const EdgeInsets.fromLTRB(18, 6, 18, 12),
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight:
+                                            (availableHeight - 18).clamp(
+                                          0.0,
+                                          double.infinity,
+                                        ),
+                                      ),
+                                      child: Center(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 420,
+                                          ),
+                                          child: AnimatedSwitcher(
+                                            duration: const Duration(
+                                              milliseconds: 240,
+                                            ),
+                                            switchInCurve: Curves.easeOutCubic,
+                                            switchOutCurve: Curves.easeInCubic,
+                                            transitionBuilder: (child, anim) {
+                                              return FadeTransition(
+                                                opacity: anim,
+                                                child: SlideTransition(
+                                                  position: Tween<Offset>(
+                                                    begin:
+                                                        const Offset(0.03, 0),
+                                                    end: Offset.zero,
+                                                  ).animate(anim),
+                                                  child: child,
+                                                ),
+                                              );
+                                            },
+                                            child: switch (_step) {
+                                              _TwoFactorStep.setupQr =>
+                                                _buildQrSetupCard(
+                                                  isDark: isDark,
+                                                  textColor: textColor,
+                                                  secondaryTextColor:
+                                                      secondaryTextColor,
+                                                  qrSize: qrSize,
+                                                ),
+                                              _TwoFactorStep.verifyCode =>
+                                                _buildVerifyCodeCard(
+                                                  isDark: isDark,
+                                                  textColor: textColor,
+                                                  secondaryTextColor:
+                                                      secondaryTextColor,
+                                                ),
+                                              _TwoFactorStep.activated =>
+                                                _buildActivatedCard(
+                                                  isDark: isDark,
+                                                  textColor: textColor,
+                                                  secondaryTextColor:
+                                                      secondaryTextColor,
+                                                ),
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
-                            ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 420),
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 240),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, anim) {
-                                    return FadeTransition(
-                                      opacity: anim,
-                                      child: SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: const Offset(0.03, 0),
-                                          end: Offset.zero,
-                                        ).animate(anim),
-                                        child: child,
-                                      ),
-                                    );
-                                  },
-                                  child: switch (_step) {
-                                    _TwoFactorStep.setupQr => _buildQrSetupCard(
-                                        isDark: isDark,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        qrSize: qrSize,
-                                      ),
-                                    _TwoFactorStep.verifyCode =>
-                                      _buildVerifyCodeCard(
-                                        isDark: isDark,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                      ),
-                                    _TwoFactorStep.activated =>
-                                      _buildActivatedCard(
-                                        isDark: isDark,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                      ),
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadError({
+    required bool isDark,
+    required Color textColor,
+    required Color secondaryTextColor,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF141519) : Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFFE5E7EB),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 38,
+                color: AppColors.error,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _loadError!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: secondaryTextColor,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _initializeTwoFactor,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.base,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(tr('common_retry')),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -405,6 +692,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
         isDark ? const Color(0xFF0E0F12) : const Color(0xFFF9FAFB);
     final dividerColor =
         isDark ? Colors.white.withValues(alpha: 0.09) : const Color(0xFFE5E7EB);
+    final displayKey = _setupData?.displayKey ?? '';
 
     return Column(
       key: const ValueKey('two_fa_step_qr'),
@@ -531,7 +819,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                               errorCorrectLevel:
                                   BarcodeQRCorrectionLevel.medium,
                             ),
-                            data: _otpAuthUri,
+                            data: _qrPayload,
                             width: qrSize,
                             height: qrSize,
                             color: const Color(0xFF0A0A0A),
@@ -567,14 +855,45 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                     ),
                     const SizedBox(height: 10),
 
-                    // "Quraşdırma açarı:"
-                    Text(
-                      tr('two_fa_setup_key_label'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: secondaryTextColor,
-                      ),
+                    // "Quraşdırma açarı:" + "Tətbiqdə aç" yığcam düyməsi
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          tr('two_fa_setup_key_label'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: secondaryTextColor,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: _openInAuthenticatorApp,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 13.5,
+                                color: isDark
+                                    ? const Color(0xFF60A5FA)
+                                    : const Color(0xFF2563EB),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                tr('two_fa_open_in_app'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? const Color(0xFF60A5FA)
+                                      : const Color(0xFF2563EB),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 7),
 
@@ -599,7 +918,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                _mockSetupKey,
+                                displayKey,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -769,12 +1088,12 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
       child: Column(
         children: [
           Container(
-            width: 62,
-            height: 62,
+            width: 58,
+            height: 58,
             decoration: BoxDecoration(
               color: AppColors.base.withValues(alpha: isDark ? 0.16 : 0.10),
               shape: BoxShape.circle,
@@ -785,11 +1104,11 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
             alignment: Alignment.center,
             child: const Icon(
               Icons.pin_outlined,
-              size: 28,
+              size: 27,
               color: AppColors.base,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Text(
             tr('two_fa_verify_title'),
             textAlign: TextAlign.center,
@@ -800,17 +1119,17 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
               letterSpacing: -0.25,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             tr('two_fa_verify_desc'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13.5,
-              height: 1.45,
+              fontSize: 13,
+              height: 1.4,
               color: secondaryTextColor,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
           // 6 xanalı kod inputu
           Row(
@@ -830,11 +1149,10 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                 child: Padding(
                   padding: EdgeInsets.only(
                     left: index == 0 ? 0 : (index == 3 ? 10 : 5),
-                    right: index == 5 ? 0 : 0,
                   ),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
-                    height: 54,
+                    height: 52,
                     decoration: BoxDecoration(
                       color: boxBg,
                       borderRadius: BorderRadius.circular(14),
@@ -855,6 +1173,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                     child: TextField(
                       controller: _digitControllers[index],
                       focusNode: _digitFocusNodes[index],
+                      enabled: !_verifying,
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       maxLength: 6,
@@ -886,7 +1205,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
             duration: const Duration(milliseconds: 180),
             child: _codeError != null
                 ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       _codeError!,
                       textAlign: TextAlign.center,
@@ -899,13 +1218,100 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                   )
                 : const SizedBox.shrink(),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+
+          // "Bu cihaza güvən (30 gün)" seçimi (default: seçilməmiş / false)
+          InkWell(
+            onTap: _verifying
+                ? null
+                : () {
+                    unawaited(
+                      HapticFeedback.selectionClick().catchError((_) {}),
+                    );
+                    setState(() => _trustThisDevice = !_trustThisDevice);
+                  },
+            borderRadius: BorderRadius.circular(14),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                color: _trustThisDevice
+                    ? AppColors.base.withValues(alpha: isDark ? 0.10 : 0.05)
+                    : boxBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _trustThisDevice
+                      ? AppColors.base.withValues(alpha: 0.45)
+                      : cardBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: _trustThisDevice
+                          ? AppColors.base
+                          : (isDark
+                              ? const Color(0xFF181920)
+                              : Colors.white),
+                      borderRadius: BorderRadius.circular(6.5),
+                      border: Border.all(
+                        color: _trustThisDevice
+                            ? AppColors.base
+                            : (isDark
+                                ? Colors.white.withValues(alpha: 0.24)
+                                : const Color(0xFFD1D5DB)),
+                        width: 1.5,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: _trustThisDevice
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('two_fa_trust_device_title'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          tr('two_fa_trust_device_desc'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: secondaryTextColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 18),
 
           Row(
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 48,
+                  height: 46,
                   child: OutlinedButton(
                     onPressed: _verifying ? null : _backToQrStep,
                     style: OutlinedButton.styleFrom(
@@ -931,7 +1337,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Container(
-                  height: 48,
+                  height: 46,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(13),
                     gradient: const LinearGradient(
@@ -992,6 +1398,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     final cardSurface = isDark ? const Color(0xFF141519) : Colors.white;
     final cardBorder =
         isDark ? Colors.white.withValues(alpha: 0.09) : const Color(0xFFE5E7EB);
+    final innerBg = isDark ? const Color(0xFF0E0F12) : const Color(0xFFF9FAFB);
     const emerald = Color(0xFF16A34A);
 
     return Container(
@@ -1009,12 +1416,12 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
+      padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
       child: Column(
         children: [
           Container(
-            width: 84,
-            height: 84,
+            width: 80,
+            height: 80,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: emerald.withValues(alpha: isDark ? 0.16 : 0.10),
@@ -1022,8 +1429,8 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
             ),
             alignment: Alignment.center,
             child: Container(
-              width: 56,
-              height: 56,
+              width: 54,
+              height: 54,
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 color: emerald,
@@ -1031,12 +1438,12 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
               alignment: Alignment.center,
               child: const Icon(
                 Icons.verified_user_rounded,
-                size: 30,
+                size: 28,
                 color: Colors.white,
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Text(
             tr('two_fa_enabled_title'),
             textAlign: TextAlign.center,
@@ -1052,14 +1459,107 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13.5,
-              height: 1.48,
+              height: 1.45,
               color: secondaryTextColor,
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 20),
+
+          // İcazə verilmiş cihazlar keçid kartı
+          Material(
+            color: innerBg,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              onTap: _openTrustedDevices,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: emerald.withValues(alpha: isDark ? 0.16 : 0.10),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.devices_rounded,
+                        size: 20,
+                        color: emerald,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr('trusted_devices_title'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr('two_fa_trusted_count_desc', {
+                              'count': '$_trustedDevicesCount',
+                            }),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: secondaryTextColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: emerald.withValues(alpha: isDark ? 0.18 : 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$_trustedDevicesCount',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: isDark
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF15803D),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: secondaryTextColor,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
           SizedBox(
             width: double.infinity,
-            height: 48,
+            height: 46,
             child: ElevatedButton(
               onPressed: () => Navigator.of(context).pop(),
               style: ElevatedButton.styleFrom(
@@ -1080,18 +1580,290 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          TextButton(
-            onPressed: _resetMockFlow,
-            style: TextButton.styleFrom(foregroundColor: secondaryTextColor),
-            child: Text(
-              tr('two_fa_view_qr_again'),
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: _showDisableDialog,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.error.withValues(
+                  alpha: isDark ? 0.12 : 0.05,
+                ),
+                foregroundColor: AppColors.error,
+                side: BorderSide(
+                  color: AppColors.error.withValues(alpha: 0.32),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              icon: const Icon(Icons.gpp_bad_outlined, size: 18),
+              label: Text(
+                tr('two_fa_disable_btn'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DisableTwoFactorDialog extends StatefulWidget {
+  const _DisableTwoFactorDialog({required this.service});
+
+  final SecuritySettingsService service;
+
+  @override
+  State<_DisableTwoFactorDialog> createState() =>
+      _DisableTwoFactorDialogState();
+}
+
+class _DisableTwoFactorDialogState extends State<_DisableTwoFactorDialog> {
+  final TextEditingController _codeController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmDisable() async {
+    if (_submitting) return;
+    final code = _codeController.text.replaceAll(RegExp(r'[^0-9]'), '').trim();
+    if (code.length < 6) {
+      setState(() => _error = tr('two_fa_code_incomplete'));
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    try {
+      await widget.service.disableTwoFactor(code: code);
+      unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = ProfileService.extractErrorMessage(
+          e,
+          tr('two_fa_disable_failed'),
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF16171C) : Colors.white;
+    final border =
+        isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE5E7EB);
+    final textColor = isDark ? Colors.white : const Color(0xFF111827);
+    final secondaryColor =
+        isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
+
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 32,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.error.withValues(alpha: isDark ? 0.18 : 0.10),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: 0.35),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.gpp_bad_outlined,
+                  color: AppColors.error,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tr('two_fa_disable_title'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr('two_fa_disable_desc'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: secondaryColor,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _codeController,
+                enabled: !_submitting,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (val) {
+                  if (_error != null) setState(() => _error = null);
+                  final clean = val.replaceAll(RegExp(r'[^0-9]'), '').trim();
+                  if (clean.length == 6 && !_submitting) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    unawaited(_confirmDisable());
+                  }
+                },
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 8,
+                  color: textColor,
+                ),
+                decoration: InputDecoration(
+                  counterText: '',
+                  hintText: '000000',
+                  hintStyle: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 8,
+                    color: secondaryColor.withValues(alpha: 0.35),
+                  ),
+                  filled: true,
+                  fillColor:
+                      isDark ? const Color(0xFF0E0F12) : const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: _error != null ? AppColors.error : border,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(
+                      color: AppColors.error,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.error,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: _submitting
+                            ? null
+                            : () => Navigator.of(context).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textColor,
+                          side: BorderSide(color: border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          tr('common_cancel'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        onPressed: _submitting ? null : _confirmDisable,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: _submitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                tr('two_fa_disable_confirm'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

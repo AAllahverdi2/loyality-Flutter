@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
 import 'package:loyallig_flutter/core/utils/keyboard_utils.dart';
 import 'package:loyallig_flutter/features/auth/models/auth_session.dart';
+import 'package:loyallig_flutter/features/auth/two_factor_login_screen.dart';
 import 'package:loyallig_flutter/features/main/main_screen.dart';
 import 'package:loyallig_flutter/features/profile/pin_code_settings_screen.dart';
 
@@ -17,6 +19,19 @@ class SocialAuthHelper {
   }) {
     if (!context.mounted) return;
     dismissKeyboard();
+
+    if (session.requiresTwoFactor &&
+        session.twoFactorToken != null &&
+        session.twoFactorToken!.isNotEmpty) {
+      Navigator.of(context).push(
+        SmoothPageRoute<void>(
+          builder: (_) => TwoFactorLoginScreen(
+            twoFactorToken: session.twoFactorToken!,
+          ),
+        ),
+      );
+      return;
+    }
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(

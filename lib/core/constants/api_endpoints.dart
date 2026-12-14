@@ -1,5 +1,6 @@
 class ApiEndpoints {
-  static const String baseUrl = "https://apiloyalty.azeraholding.az";
+  // static const String baseUrl = "https://apiloyalty.azeraholding.az";
+  static const String baseUrl = "http://192.168.100.173";
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
@@ -13,6 +14,7 @@ class ApiEndpoints {
 
   static const String login = '/api/Auth/login';
   static const String loginInitiate = '/api/Auth/login/initiate';
+  static const String loginVerifyTwoFactor = '/api/auth/login/verify-2fa';
   static const String googleLogin = '/api/Auth/google-login';
   static const String appleLogin = '/api/auth/apple-login';
   static const String register = '/api/Auth/register';
@@ -47,6 +49,22 @@ class ApiEndpoints {
   static const String changeEmailSendNewCode =
       '/api/Users/changeEmail/sendNewCode';
   static const String changeEmailConfirm = '/api/Users/changeEmail/confirm';
+
+  // Two-Factor Authentication (2FA) & Trusted Devices
+  static const String twoFactorStatus = '/api/users/twoFactor/status';
+  static const String twoFactorSetup = '/api/users/twoFactor/setup';
+  static const String twoFactorEnable = '/api/users/twoFactor/enable';
+  static const String twoFactorDisable = '/api/users/twoFactor/disable';
+  static const String trustedDevices = '/api/users/trustedDevices';
+  static String revokeTrustedDevice(String id) =>
+      '/api/users/trustedDevices/$id/revoke';
+  static const String revokeAllTrustedDevices =
+      '/api/users/trustedDevices/revokeAll';
+
+  // Auth Sessions (Gateway)
+  static const String authSessions = '/api/Auth/sessions';
+  static String revokeAuthSession(String id) => '/api/Auth/sessions/$id/revoke';
+  static const String revokeAllAuthSessions = '/api/Auth/sessions/revokeAll';
   static const String discounts = '/discounts';
   static const String partners = '/partners';
   static const String partnersGetAll = '/api/Partners/getAll';
@@ -64,6 +82,8 @@ class ApiEndpoints {
   static const String lookupTransactionTypes = '/api/Lookups/transactionTypes';
   static const String lookupTransactionStatuses =
       '/api/Lookups/transactionStatuses';
+  static const String lookupWalletPartnerBalanceSortOptions =
+      '/api/Lookups/walletPartnerBalanceSortOptions';
 
   // Partner Offers
   static const String partnerOffersGetAll = '/api/PartnerOffers/getAll';
@@ -72,8 +92,10 @@ class ApiEndpoints {
   static const String termsAndConditionsGetAll =
       '/api/TermsAndConditions/getAll';
 
-  // Wallets
+  // Wallets & Digital Wallet Passes
   static const String walletMyBalance = '/api/Wallets/myBalance';
+  static const String walletGooglePass = '/api/Wallet/google-pass';
+  static const String walletApplePass = '/api/Wallet/apple-pass';
 
   // Transactions
   static const String transactionsMy = '/api/Transactions/my';

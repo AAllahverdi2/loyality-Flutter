@@ -1,13 +1,17 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/services/biometric_service.dart';
+import 'package:loyallig_flutter/features/history/services/wallet_service.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 enum WalletPlatformType { apple, google, both }
 
@@ -23,8 +27,12 @@ class WalletPassBottomSheet extends StatefulWidget {
 
   static WalletPlatformType get currentPlatformType {
     if (kIsWeb) return WalletPlatformType.both;
-    if (Platform.isIOS) return WalletPlatformType.apple;
-    if (Platform.isAndroid) return WalletPlatformType.google;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return WalletPlatformType.apple;
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return WalletPlatformType.google;
+    }
     return WalletPlatformType.both;
   }
 
@@ -60,34 +68,109 @@ class WalletPassBottomSheet extends StatefulWidget {
 }
 
 class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
+  final WalletService _walletService = WalletService();
+  final ProfileService _profileService = ProfileService();
+
   String? _resolvedBarcode;
-  bool _showPendingNotice = false;
+  double? _coinBalance;
+  bool _loadingGoogle = false;
+  bool _showApplePendingNotice = false;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _initBarcode();
+    _initCardPreviewData();
   }
 
-  void _initBarcode() {
+  void _initCardPreviewData() {
+    // 1. Barkod
     final direct = widget.barcode?.trim() ??
         widget.profile?.barcode?.trim() ??
         ProfileService.cachedBarcode?.trim() ??
         TokenStorage.barcodeNotifier.value?.trim();
     if (direct != null && direct.isNotEmpty) {
       _resolvedBarcode = direct;
-      return;
+    } else {
+      TokenStorage.getBarcode().then((saved) {
+        if (mounted && saved != null && saved.trim().isNotEmpty) {
+          setState(() => _resolvedBarcode = saved.trim());
+        } else {
+          _profileService.getMyBarcode().then((remote) {
+            if (mounted && remote != null && remote.trim().isNotEmpty) {
+              setState(() => _resolvedBarcode = remote.trim());
+            }
+          }).catchError((_) {});
+        }
+      });
     }
-    TokenStorage.getBarcode().then((saved) {
-      if (mounted && saved != null && saved.trim().isNotEmpty) {
-        setState(() => _resolvedBarcode = saved.trim());
+
+    // 2. Ümumi bonus balansı
+    if (WalletService.cachedBalance != null) {
+      _coinBalance = WalletService.cachedBalance!.coinBalance;
+    }
+    _walletService.getMyBalance().then((bal) {
+      if (mounted && bal != null) {
+        setState(() => _coinBalance = bal.coinBalance);
       }
-    });
+    }).catchError((_) {});
   }
 
-  void _handleAddTap() {
-    // Backend /api/Wallet/apple-pass və /api/Wallet/google-pass hazır olanda bura qoşulacaq.
-    setState(() => _showPendingNotice = true);
+  Future<void> _handleAddGoogleTap() async {
+    if (_loadingGoogle) return;
+    unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+
+    setState(() {
+      _loadingGoogle = true;
+      _errorMessage = null;
+      _showApplePendingNotice = false;
+    });
+
+    try {
+      final saveUrl = await _walletService.getGoogleWalletPassSaveUrl();
+      final uri = Uri.tryParse(saveUrl);
+      if (uri == null || !uri.hasScheme) {
+        throw Exception(tr('wallet_open_url_error'));
+      }
+
+      final launched = await BiometricService.instance.runWithSuppressedLock(
+        () async {
+          final externalOk = await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+          if (externalOk) return true;
+          return launchUrl(uri, mode: LaunchMode.platformDefault);
+        },
+      );
+
+      if (!mounted) return;
+      setState(() => _loadingGoogle = false);
+
+      if (launched) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _errorMessage = tr('wallet_open_url_error'));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingGoogle = false;
+        _errorMessage = ProfileService.extractErrorMessage(
+          e,
+          tr('wallet_google_pass_error'),
+        );
+      });
+    }
+  }
+
+  void _handleAddAppleTap() {
+    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
+    // Apple Wallet (GET /api/Wallet/apple-pass) sertifikatı hazır olduqda bura qoşulacaq.
+    setState(() {
+      _errorMessage = null;
+      _showApplePendingNotice = true;
+    });
   }
 
   @override
@@ -101,10 +184,11 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
         isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final platform = WalletPassBottomSheet.currentPlatformType;
-    final holderName = widget.profile?.displayName.trim().isNotEmpty == true
-        ? widget.profile!.displayName.trim()
+    final profile = widget.profile ?? ProfileService.cachedProfile;
+    final holderName = profile?.displayName.trim().isNotEmpty == true
+        ? profile!.displayName.trim()
         : 'Azera Loyallıq';
-    final statusLabel = widget.profile?.isPremium == true
+    final statusLabel = profile?.isPremium == true
         ? tr('home_premium_member')
         : tr('home_standard_member');
     final cleanCode = _resolvedBarcode?.replaceAll(' ', '').trim() ?? '';
@@ -167,11 +251,12 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
               ),
               const SizedBox(height: 20),
 
-              // Wallet Pass önizləmə kartı
+              // Wallet Pass önizləmə kartı (Ad/Soyad + Bonus balansı + CODE_128 barkod)
               _WalletPassPreviewCard(
                 holderName: holderName,
                 statusLabel: statusLabel,
                 barcode: cleanCode,
+                coinBalance: _coinBalance,
                 isDark: isDark,
               ),
               const SizedBox(height: 18),
@@ -197,7 +282,8 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                   label: tr('wallet_add_apple'),
                   isApple: true,
                   isDark: isDark,
-                  onTap: _handleAddTap,
+                  loading: false,
+                  onTap: _handleAddAppleTap,
                 ),
               ],
               if (platform == WalletPlatformType.both)
@@ -208,14 +294,15 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                   label: tr('wallet_add_google'),
                   isApple: false,
                   isDark: isDark,
-                  onTap: _handleAddTap,
+                  loading: _loadingGoogle,
+                  onTap: _handleAddGoogleTap,
                 ),
               ],
 
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
-                child: _showPendingNotice
+                child: _errorMessage != null
                     ? Container(
                         width: double.infinity,
                         margin: const EdgeInsets.only(top: 14),
@@ -224,13 +311,13 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                           vertical: 11,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.base.withValues(
-                            alpha: isDark ? 0.14 : 0.08,
+                          color: AppColors.error.withValues(
+                            alpha: isDark ? 0.16 : 0.08,
                           ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.base.withValues(
-                              alpha: isDark ? 0.30 : 0.20,
+                            color: AppColors.error.withValues(
+                              alpha: isDark ? 0.35 : 0.25,
                             ),
                           ),
                         ),
@@ -238,29 +325,74 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              Icons.info_outline_rounded,
+                              Icons.error_outline_rounded,
                               size: 18,
                               color: isDark
                                   ? const Color(0xFFF87171)
-                                  : AppColors.base,
+                                  : AppColors.error,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                tr('wallet_coming_soon_hint'),
+                                _errorMessage!,
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
                                   color: isDark
-                                      ? const Color(0xFFE4E4E7)
-                                      : const Color(0xFF374151),
+                                      ? const Color(0xFFFECACA)
+                                      : AppColors.error,
                                 ),
                               ),
                             ),
                           ],
                         ),
                       )
-                    : const SizedBox.shrink(),
+                    : _showApplePendingNotice
+                        ? Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(top: 14),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.base.withValues(
+                                alpha: isDark ? 0.14 : 0.08,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.base.withValues(
+                                  alpha: isDark ? 0.30 : 0.20,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 18,
+                                  color: isDark
+                                      ? const Color(0xFFF87171)
+                                      : AppColors.base,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    tr('wallet_apple_coming_soon_hint'),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark
+                                          ? const Color(0xFFE4E4E7)
+                                          : const Color(0xFF374151),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -276,11 +408,13 @@ class _WalletPassPreviewCard extends StatelessWidget {
     required this.statusLabel,
     required this.barcode,
     required this.isDark,
+    this.coinBalance,
   });
 
   final String holderName;
   final String statusLabel;
   final String barcode;
+  final double? coinBalance;
   final bool isDark;
 
   @override
@@ -294,9 +428,9 @@ class _WalletPassPreviewCard extends StatelessWidget {
         ),
         gradient: const LinearGradient(
           colors: [
-            Color(0xFF3E4554),
+            Color(0xFF282D3A),
             Color(0xFF171A22),
-            Color(0xFF0A0B0E),
+            Color(0xFF0E1015),
           ],
           stops: [0.0, 0.55, 1.0],
           begin: Alignment.topLeft,
@@ -373,25 +507,63 @@ class _WalletPassPreviewCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    tr('wallet_card_holder').toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.8,
-                      color: Colors.white.withValues(alpha: 0.55),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    holderName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr('wallet_card_holder').toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.8,
+                                color: Colors.white.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              holderName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (coinBalance != null) ...[
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              tr('home_bonus').toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.8,
+                                color: Colors.white.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${coinBalance!.toStringAsFixed(2)} ₼',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Container(
@@ -498,12 +670,14 @@ class _WalletActionButton extends StatelessWidget {
     required this.label,
     required this.isApple,
     required this.isDark,
+    required this.loading,
     required this.onTap,
   });
 
   final String label;
   final bool isApple;
   final bool isDark;
+  final bool loading;
   final VoidCallback onTap;
 
   @override
@@ -516,7 +690,7 @@ class _WalletActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
+          onTap: loading ? null : onTap,
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
@@ -528,21 +702,32 @@ class _WalletActionButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _WalletBadgeGlyph(isApple: isApple),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
+                if (loading) ...[
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
                       color: Colors.white,
-                      letterSpacing: -0.1,
                     ),
                   ),
-                ),
+                ] else ...[
+                  _WalletBadgeGlyph(isApple: isApple),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: -0.1,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -6,6 +6,7 @@ class CustomInput extends StatefulWidget {
   const CustomInput({
     required this.label,
     this.hint,
+    this.prefixText,
     this.controller,
     this.isPassword = false,
     this.error,
@@ -26,6 +27,7 @@ class CustomInput extends StatefulWidget {
 
   final String label;
   final String? hint;
+  final String? prefixText;
   final TextEditingController? controller;
   final bool isPassword;
   final String? error;
@@ -133,6 +135,29 @@ class _CustomInputState extends State<CustomInput> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  if (widget.prefixText != null &&
+                      widget.prefixText!.isNotEmpty) ...[
+                    Text(
+                      widget.prefixText!,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: widget.enabled
+                            ? textColor
+                            : (isDark
+                                ? const Color(0xFF71717A)
+                                : const Color(0xFF9CA3AF)),
+                      ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 22,
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      color: isDark
+                          ? const Color(0xFF3F3F46)
+                          : const Color(0xFFD1D5DB),
+                    ),
+                  ],
                   Expanded(
                     child: TextField(
                       controller: widget.controller,

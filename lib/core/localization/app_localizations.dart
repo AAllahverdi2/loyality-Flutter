@@ -41,11 +41,9 @@ class AppLocalizations {
     await loadAllLanguages();
   }
 
-  /// JSON fayllarını assets/lang/ qovluğundan oxuyur
+  /// JSON fayllarını assets/lang/ qovluğundan paralel oxuyur
   static Future<void> loadAllLanguages() async {
-    for (final code in languageLabels.keys) {
-      await _loadLanguage(code);
-    }
+    await Future.wait<void>(languageLabels.keys.map(_loadLanguage));
   }
 
   static Future<void> _loadLanguage(String code) async {

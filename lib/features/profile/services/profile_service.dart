@@ -295,6 +295,7 @@ class ProfileService {
         avatarFileName: cachedProfile!.avatarFileName,
         hasPinCode: cachedProfile!.hasPinCode,
         isHideEmail: cachedProfile!.isHideEmail,
+        isTwoFactorEnabled: cachedProfile!.isTwoFactorEnabled,
       );
     }
   }

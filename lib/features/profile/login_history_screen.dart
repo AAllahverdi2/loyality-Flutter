@@ -5,7 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/widgets/swipe_back_wrapper.dart';
+import 'package:loyallig_flutter/features/auth/login_screen.dart';
+import 'package:loyallig_flutter/features/auth/services/auth_service.dart';
 import 'package:loyallig_flutter/features/profile/models/login_history_item.dart';
+import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
+import 'package:loyallig_flutter/features/profile/services/security_settings_service.dart';
 
 enum _SessionFilter { all, active, signedOut }
 
@@ -17,87 +21,69 @@ class LoginHistoryScreen extends StatefulWidget {
 }
 
 class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
-  // Mock giriş-çıxış tarixçəsi — backend API qoşulanda real məlumatlarla əvəz olunacaq
-  late List<LoginHistoryItem> _sessions;
+  final SecuritySettingsService _service = SecuritySettingsService();
+  final AuthService _authService = AuthService();
+
+  LoginHistoryItem? _currentSession;
+  List<LoginHistoryItem> _otherSessions = const [];
+  bool _loading = true;
+  String? _errorMessage;
+  String? _revokingSessionId;
+  bool _revokingAll = false;
   _SessionFilter _filter = _SessionFilter.all;
 
   @override
   void initState() {
     super.initState();
-    _sessions = const [
-      LoginHistoryItem(
-        id: 'sess_current',
-        deviceName: 'iPhone 16',
-        platform: LoginDevicePlatform.ios,
-        osLabel: 'iOS 18.2',
-        location: 'Bakı, Azərbaycan',
-        loginTimeLabel: '10 Dek 2026, 15:40',
-        isCurrentDevice: true,
-        isActive: true,
-      ),
-      LoginHistoryItem(
-        id: 'sess_a21s',
-        deviceName: 'Samsung Galaxy A21s',
-        platform: LoginDevicePlatform.android,
-        osLabel: 'Android 12',
-        location: 'Bakı, Azərbaycan',
-        loginTimeLabel: '09 Dek 2026, 11:20',
-        logoutTimeLabel: '10 Dek 2026, 09:15',
-        isCurrentDevice: false,
-        isActive: false,
-      ),
-      LoginHistoryItem(
-        id: 'sess_s24',
-        deviceName: 'Samsung Galaxy S24',
-        platform: LoginDevicePlatform.android,
-        osLabel: 'Android 14',
-        location: 'Sumqayıt, Azərbaycan',
-        loginTimeLabel: '07 Dek 2026, 19:05',
-        isCurrentDevice: false,
-        isActive: true,
-      ),
-      LoginHistoryItem(
-        id: 'sess_iphone14',
-        deviceName: 'iPhone 14 Pro',
-        platform: LoginDevicePlatform.ios,
-        osLabel: 'iOS 17.6',
-        location: 'Bakı, Azərbaycan',
-        loginTimeLabel: '02 Dek 2026, 08:45',
-        logoutTimeLabel: '04 Dek 2026, 21:30',
-        isCurrentDevice: false,
-        isActive: false,
-      ),
-    ];
+    _loadSessions();
   }
 
-  LoginHistoryItem get _currentSession => _sessions.firstWhere(
-        (s) => s.isCurrentDevice,
-        orElse: () => _sessions.first,
-      );
+  Future<void> _loadSessions({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _errorMessage = null;
+      });
+    }
 
-  List<LoginHistoryItem> get _historySessions {
-    final others = _sessions.where((s) => !s.isCurrentDevice).toList();
-    switch (_filter) {
-      case _SessionFilter.all:
-        return others;
-      case _SessionFilter.active:
-        return others.where((s) => s.isActive).toList();
-      case _SessionFilter.signedOut:
-        return others.where((s) => !s.isActive).toList();
+    try {
+      final response = await _service.getAuthSessions(excludeCurrent: true);
+      if (!mounted) return;
+      setState(() {
+        _currentSession = response.currentSession;
+        _otherSessions = response.items;
+        _loading = false;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorMessage = ProfileService.extractErrorMessage(
+          e,
+          tr('login_history_load_error'),
+        );
+      });
     }
   }
 
-  bool get _hasOtherActiveSessions =>
-      _sessions.any((s) => !s.isCurrentDevice && s.isActive);
-
-  String _formatNowShort() {
-    final now = DateTime.now();
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
-    return '${tr('login_history_today')}, $hh:$mm';
+  List<LoginHistoryItem> get _filteredHistorySessions {
+    switch (_filter) {
+      case _SessionFilter.all:
+        return _otherSessions;
+      case _SessionFilter.active:
+        return _otherSessions.where((s) => s.isActive).toList();
+      case _SessionFilter.signedOut:
+        return _otherSessions.where((s) => !s.isActive).toList();
+    }
   }
 
+  bool get _canRevokeAll =>
+      _currentSession != null || _otherSessions.any((s) => s.isActive);
+
   Future<void> _terminateSession(LoginHistoryItem session) async {
+    if (_revokingSessionId != null || _revokingAll) return;
+
     final confirmed = await _showConfirmDialog(
       title: tr('login_history_end_session_title'),
       description: tr('login_history_end_session_desc', {
@@ -107,44 +93,78 @@ class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
     );
     if (confirmed != true || !mounted) return;
 
-    unawaited(HapticFeedback.lightImpact().catchError((_) {}));
-    setState(() {
-      _sessions = _sessions
-          .map(
-            (s) => s.id == session.id
-                ? s.copyWith(
-                    isActive: false,
-                    logoutTimeLabel: _formatNowShort(),
-                  )
-                : s,
-          )
-          .toList();
-    });
+    setState(() => _revokingSessionId = session.id);
 
-    _showSnack(tr('login_history_session_ended'));
+    try {
+      await _service.revokeAuthSession(session.id);
+      unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+      if (!mounted) return;
+
+      if (session.isCurrentDevice) {
+        await _authService.clearLocalSession(unregisterPushToken: false);
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+        return;
+      }
+
+      setState(() {
+        _otherSessions = _otherSessions
+            .map(
+              (s) => s.id == session.id
+                  ? s.copyWith(isActive: false, status: 'Revoked')
+                  : s,
+            )
+            .toList();
+        _revokingSessionId = null;
+      });
+
+      _showSnack(tr('login_history_session_ended'));
+      unawaited(_loadSessions(silent: true));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _revokingSessionId = null);
+      _showSnack(
+        ProfileService.extractErrorMessage(e, tr('common_error')),
+        isError: true,
+      );
+    }
   }
 
-  Future<void> _terminateAllOtherSessions() async {
+  Future<void> _terminateAllSessions() async {
+    if (_revokingSessionId != null || _revokingAll) return;
+
     final confirmed = await _showConfirmDialog(
-      title: tr('login_history_end_all_title'),
-      description: tr('login_history_end_all_desc'),
-      confirmLabel: tr('login_history_end_all_confirm'),
+      title: tr('login_history_revoke_all_title'),
+      description: tr('login_history_revoke_all_desc'),
+      confirmLabel: tr('login_history_revoke_all_confirm'),
     );
     if (confirmed != true || !mounted) return;
 
-    unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
-    final nowLabel = _formatNowShort();
-    setState(() {
-      _sessions = _sessions
-          .map(
-            (s) => (!s.isCurrentDevice && s.isActive)
-                ? s.copyWith(isActive: false, logoutTimeLabel: nowLabel)
-                : s,
-          )
-          .toList();
-    });
+    setState(() => _revokingAll = true);
 
-    _showSnack(tr('login_history_all_ended'));
+    try {
+      await _service.revokeAllAuthSessions();
+      unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
+      // Backend bütün sessiyaları və push tokenləri deaktiv edir;
+      // deviceTrustToken qorunur (TokenStorage.clearTokens onu silmir).
+      await _authService.clearLocalSession(unregisterPushToken: false);
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _revokingAll = false);
+      _showSnack(
+        ProfileService.extractErrorMessage(e, tr('common_error')),
+        isError: true,
+      );
+    }
   }
 
   Future<bool?> _showConfirmDialog({
@@ -194,7 +214,7 @@ class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
     );
   }
 
-  void _showSnack(String message) {
+  void _showSnack(String message, {bool isError = false}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
@@ -202,6 +222,7 @@ class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          backgroundColor: isError ? AppColors.error : null,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -218,7 +239,6 @@ class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
     final textColor = isDark ? Colors.white : const Color(0xFF111827);
     final secondaryTextColor =
         isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
-    final historyList = _historySessions;
 
     return SwipeBackWrapper(
       child: Scaffold(
@@ -275,199 +295,278 @@ class _LoginHistoryScreenState extends State<LoginHistoryScreen> {
               ),
 
               Expanded(
-                child: CustomScrollView(
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Bölmə 1: Cari cihaz
-                            Text(
-                              tr('login_history_current_device').toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.7,
-                                color: secondaryTextColor,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            _CurrentDeviceCard(
-                              item: _currentSession,
-                              isDark: isDark,
-                            ),
-
-                            if (_hasOtherActiveSessions) ...[
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 46,
-                                child: OutlinedButton.icon(
-                                  onPressed: _terminateAllOtherSessions,
-                                  style: OutlinedButton.styleFrom(
-                                    backgroundColor: AppColors.error.withValues(
-                                      alpha: isDark ? 0.12 : 0.06,
-                                    ),
-                                    foregroundColor: AppColors.error,
-                                    side: BorderSide(
-                                      color: AppColors.error
-                                          .withValues(alpha: 0.30),
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.logout_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    tr('login_history_end_all_btn'),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-
-                            const SizedBox(height: 24),
-
-                            // Bölmə 2: Digər cihazlar və tarixçə
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  tr('login_history_other_devices')
-                                      .toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.7,
-                                    color: secondaryTextColor,
-                                  ),
-                                ),
-                                Text(
-                                  tr('login_history_count', {
-                                    'count': '${historyList.length}',
-                                  }),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: secondaryTextColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-
-                            // Filtr çipləri (Hamısı / Aktiv / Çıxış edilib)
-                            Row(
-                              children: [
-                                _HistoryFilterChip(
-                                  label: tr('login_history_filter_all'),
-                                  selected: _filter == _SessionFilter.all,
-                                  isDark: isDark,
-                                  onTap: () => setState(
-                                    () => _filter = _SessionFilter.all,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _HistoryFilterChip(
-                                  label: tr('login_history_filter_active'),
-                                  selected: _filter == _SessionFilter.active,
-                                  isDark: isDark,
-                                  onTap: () => setState(
-                                    () => _filter = _SessionFilter.active,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _HistoryFilterChip(
-                                  label: tr('login_history_filter_signed_out'),
-                                  selected: _filter == _SessionFilter.signedOut,
-                                  isDark: isDark,
-                                  onTap: () => setState(
-                                    () => _filter = _SessionFilter.signedOut,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    if (historyList.isEmpty)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                        sliver: SliverToBoxAdapter(
-                          child: Container(
-                            padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF141519)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : const Color(0xFFE5E7EB),
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Icon(
-                                  Icons.devices_rounded,
-                                  size: 36,
-                                  color: secondaryTextColor,
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  tr('login_history_empty'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: secondaryTextColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                        sliver: SliverList.separated(
-                          itemCount: historyList.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final item = historyList[index];
-                            return _DeviceHistoryCard(
-                              item: item,
-                              isDark: isDark,
-                              onEndSession: item.isActive
-                                  ? () => _terminateSession(item)
-                                  : null,
-                            );
-                          },
-                        ),
-                      ),
-                  ],
+                child: _buildBody(
+                  isDark: isDark,
+                  secondaryTextColor: secondaryTextColor,
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBody({
+    required bool isDark,
+    required Color secondaryTextColor,
+  }) {
+    if (_loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.base),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF141519) : Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : const Color(0xFFE5E7EB),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 38,
+                  color: AppColors.error,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: secondaryTextColor,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _loadSessions,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.base,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(tr('common_retry')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final historyList = _filteredHistorySessions;
+
+    return RefreshIndicator(
+      color: AppColors.base,
+      onRefresh: () => _loadSessions(silent: true),
+      child: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_currentSession != null) ...[
+                    // Bölmə 1: Cari cihaz
+                    Text(
+                      tr('login_history_current_device').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.7,
+                        color: secondaryTextColor,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _CurrentDeviceCard(
+                      item: _currentSession!,
+                      isDark: isDark,
+                    ),
+                  ],
+
+                  if (_canRevokeAll) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            _revokingAll ? null : _terminateAllSessions,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: AppColors.error.withValues(
+                            alpha: isDark ? 0.12 : 0.06,
+                          ),
+                          foregroundColor: AppColors.error,
+                          side: BorderSide(
+                            color: AppColors.error.withValues(alpha: 0.30),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: _revokingAll
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.error,
+                                ),
+                              )
+                            : const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(
+                          tr('login_history_revoke_all_btn'),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  // Bölmə 2: Digər cihazlar və tarixçə
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr('login_history_other_devices').toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                          color: secondaryTextColor,
+                        ),
+                      ),
+                      Text(
+                        tr('login_history_count', {
+                          'count': '${historyList.length}',
+                        }),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: secondaryTextColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Filtr çipləri (Hamısı / Aktiv / Çıxış edilib)
+                  Row(
+                    children: [
+                      _HistoryFilterChip(
+                        label: tr('login_history_filter_all'),
+                        selected: _filter == _SessionFilter.all,
+                        isDark: isDark,
+                        onTap: () =>
+                            setState(() => _filter = _SessionFilter.all),
+                      ),
+                      const SizedBox(width: 8),
+                      _HistoryFilterChip(
+                        label: tr('login_history_filter_active'),
+                        selected: _filter == _SessionFilter.active,
+                        isDark: isDark,
+                        onTap: () =>
+                            setState(() => _filter = _SessionFilter.active),
+                      ),
+                      const SizedBox(width: 8),
+                      _HistoryFilterChip(
+                        label: tr('login_history_filter_signed_out'),
+                        selected: _filter == _SessionFilter.signedOut,
+                        isDark: isDark,
+                        onTap: () => setState(
+                          () => _filter = _SessionFilter.signedOut,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
+              ),
+            ),
+          ),
+
+          if (historyList.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              sliver: SliverToBoxAdapter(
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF141519) : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : const Color(0xFFE5E7EB),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.devices_rounded,
+                        size: 36,
+                        color: secondaryTextColor,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        tr('login_history_empty'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: secondaryTextColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+              sliver: SliverList.separated(
+                itemCount: historyList.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final item = historyList[index];
+                  return _DeviceHistoryCard(
+                    item: item,
+                    isDark: isDark,
+                    revoking: _revokingSessionId == item.id,
+                    onEndSession: item.isActive
+                        ? () => _terminateSession(item)
+                        : null,
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -628,12 +727,32 @@ class _DeviceHistoryCard extends StatelessWidget {
   const _DeviceHistoryCard({
     required this.item,
     required this.isDark,
+    this.revoking = false,
     this.onEndSession,
   });
 
   final LoginHistoryItem item;
   final bool isDark;
+  final bool revoking;
   final VoidCallback? onEndSession;
+
+  String get _statusLabel {
+    if (item.isActive) return tr('login_history_status_active');
+    switch (item.status?.toLowerCase()) {
+      case 'loggedout':
+        return tr('login_history_status_signed_out');
+      case 'revoked':
+        return tr('login_history_status_revoked');
+      case 'expired':
+        return tr('login_history_status_expired');
+      case 'inactive':
+        return tr('login_history_status_inactive');
+    }
+    if (item.statusName != null && item.statusName!.trim().isNotEmpty) {
+      return item.statusName!.trim();
+    }
+    return tr('login_history_status_signed_out');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -763,9 +882,7 @@ class _DeviceHistoryCard extends StatelessWidget {
                       const SizedBox(width: 5),
                     ],
                     Text(
-                      item.isActive
-                          ? tr('login_history_status_active')
-                          : tr('login_history_status_signed_out'),
+                      _statusLabel,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -789,7 +906,7 @@ class _DeviceHistoryCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: onEndSession,
+                onPressed: revoking ? null : onEndSession,
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.error,
                   padding: const EdgeInsets.symmetric(
@@ -799,7 +916,16 @@ class _DeviceHistoryCard extends StatelessWidget {
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                icon: const Icon(Icons.power_settings_new_rounded, size: 15),
+                icon: revoking
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.error,
+                        ),
+                      )
+                    : const Icon(Icons.power_settings_new_rounded, size: 15),
                 label: Text(
                   tr('login_history_end_session_btn'),
                   style: const TextStyle(

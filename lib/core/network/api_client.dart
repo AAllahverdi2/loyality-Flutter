@@ -7,7 +7,9 @@ import 'package:loyallig_flutter/core/constants/api_endpoints.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
+import 'package:loyallig_flutter/core/services/google_auth_service.dart';
 import 'package:loyallig_flutter/core/utils/device_helper.dart';
+import 'package:loyallig_flutter/core/widgets/remote_image.dart';
 import 'package:loyallig_flutter/features/auth/login_screen.dart';
 import 'package:loyallig_flutter/features/chat/services/support_chat_hub_service.dart';
 import 'package:loyallig_flutter/features/chat/services/support_conversations_store.dart';
@@ -93,11 +95,19 @@ class ApiClient {
             }
 
             final path = error.requestOptions.path;
+            final lowerPath = path.toLowerCase();
+            final isProtectedAuthEndpoint =
+                lowerPath.contains('/api/auth/sessions') ||
+                lowerPath.contains('/api/auth/changepassword') ||
+                lowerPath.contains('/api/auth/me');
             final isAuthEndpoint =
-                path.contains('/api/Auth/') ||
-                path.contains(ApiEndpoints.refreshToken) ||
-                path.contains(ApiEndpoints.login) ||
-                path.contains(ApiEndpoints.logout);
+                !isProtectedAuthEndpoint &&
+                (lowerPath.contains('/api/auth/') ||
+                    path.contains(ApiEndpoints.refreshToken) ||
+                    path.contains(ApiEndpoints.login) ||
+                    path.contains(ApiEndpoints.loginVerifyTwoFactor) ||
+                    path.contains(ApiEndpoints.appleLogin) ||
+                    path.contains(ApiEndpoints.logout));
 
             // Əgər refresh token endpoint-i özü 401 alıbsa, dərhal Login-ə atırıq
             if (path.contains(ApiEndpoints.refreshToken) ||
@@ -234,17 +244,19 @@ class ApiClient {
     _sessionVersion++;
     _accessToken = null;
     _refreshToken = null;
+    RemoteImage.clearCache();
     ProfileService.clearCache();
     WalletService.clearCache();
     PartnersService.clearCache();
     TransactionService.clearLookupsCache();
     DiscountsService.clearLookupsCache();
-    TokenStorage.clearTokens();
+    unawaited(TokenStorage.clearTokens());
   }
 
   // İstifadəçini çıxarıb Login ekranına yönləndirmək
   static void redirectToLogin() {
     instance.clearAuthToken();
+    unawaited(GoogleAuthService.signOut().catchError((_) {}));
     unawaited(SupportChatHubService.instance.stop());
     unawaited(NotificationsHubService.instance.stop());
     SupportConversationsStore.instance.clear();
