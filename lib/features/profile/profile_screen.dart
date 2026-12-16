@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/network_monitor.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
+import 'package:loyallig_flutter/core/services/app_version_service.dart';
 import 'package:loyallig_flutter/core/theme/app_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:loyallig_flutter/features/notifications/services/notifications_store.dart';
@@ -47,14 +48,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    if (ProfileService.cachedProfile != null) {
+      _profile = ProfileService.cachedProfile;
+      _loading = false;
+    }
+    ProfileService.profileNotifier.addListener(_onProfileChanged);
     NetworkMonitor.instance.reconnectNotifier.addListener(_onReconnected);
     unawaited(NotificationsStore.instance.refreshNotificationPermissionStatus());
     _loadAppVersion();
-    _loadProfile();
+    _loadProfile(forceRefresh: true);
   }
 
-  Future<void> _loadAppVersion() async {
-    if (_cachedAppVersion != null) return;
+  Future<void> _loadAppVersion({bool forceRefresh = true}) async {
+    final cachedRemote =
+        AppVersionService.instance.latestPlatformConfig?.formattedVersion;
+    if (cachedRemote != null && cachedRemote.isNotEmpty) {
+      _cachedAppVersion = cachedRemote;
+      if (mounted && _appVersion != cachedRemote) {
+        setState(() => _appVersion = cachedRemote);
+      }
+    }
+
+    try {
+      final config = await AppVersionService.instance.fetchPlatformConfig(
+        force: forceRefresh,
+      );
+      final remoteFormatted = config?.formattedVersion ?? '';
+      if (remoteFormatted.isNotEmpty) {
+        _cachedAppVersion = remoteFormatted;
+        if (mounted) {
+          setState(() => _appVersion = remoteFormatted);
+        }
+        return;
+      }
+    } catch (_) {}
+
+    if (_cachedAppVersion != null && _cachedAppVersion!.isNotEmpty) return;
+
+    // Server əlçatmaz olarsa lokal paket versiyasına fallback edirik
     try {
       final info = await PackageInfo.fromPlatform();
       final version = info.version.trim();
@@ -70,19 +101,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    ProfileService.profileNotifier.removeListener(_onProfileChanged);
     NetworkMonitor.instance.reconnectNotifier.removeListener(_onReconnected);
     super.dispose();
   }
 
-  void _onReconnected() {
-    if (mounted) {
-      _loadProfile();
+  void _onProfileChanged() {
+    final latest = ProfileService.profileNotifier.value;
+    if (mounted && latest != null) {
+      setState(() {
+        _profile = latest;
+        _loading = false;
+      });
     }
   }
 
-  Future<void> _loadProfile() async {
+  void _onReconnected() {
+    if (mounted) {
+      _loadProfile(forceRefresh: true);
+      _loadAppVersion(forceRefresh: true);
+    }
+  }
+
+  Future<void> _loadProfile({bool forceRefresh = false}) async {
     try {
-      final profile = await _profileService.getMyProfile();
+      final profile = await _profileService.getMyProfile(
+        forceRefresh: forceRefresh,
+      );
       if (mounted) {
         setState(() {
           _profile = profile;
@@ -97,17 +142,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _showEmployeeVerifyDialog() async {
-    final submittedId = await EmployeeVerifyDialog.show(context);
-    if (!mounted || submittedId == null || submittedId.isEmpty) return;
+    UserProfile? verifiedProfile;
+    final submittedCode = await EmployeeVerifyDialog.show(
+      context,
+      onSubmit: (code) async {
+        verifiedProfile = await _profileService.verifyPersonalCode(code);
+      },
+    );
+    if (!mounted) return;
+
+    // Əgər "artıq əməkdaşdır" cavabı ilə profil keşdə yenilənibsə, UI-ı dərhal sinxronlaşdırırıq
+    if (submittedCode == null || submittedCode.isEmpty) {
+      if (ProfileService.cachedProfile?.isEmployee == true &&
+          _profile?.isEmployee != true) {
+        setState(() => _profile = ProfileService.cachedProfile);
+      }
+      return;
+    }
+
+    if (verifiedProfile != null) {
+      setState(() => _profile = verifiedProfile);
+    } else if (ProfileService.cachedProfile != null) {
+      setState(() => _profile = ProfileService.cachedProfile);
+    } else {
+      unawaited(_loadProfile(forceRefresh: true));
+    }
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(tr('employee_verify_submitted')),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.verified_rounded,
+                color: Colors.white,
+                size: 19,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(tr('employee_verify_success')),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF059669),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
         ),
       );
@@ -244,19 +325,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
               UserCard(
                 name: _profile?.displayName ?? 'İstifadəçi',
                 role: _profile?.visibleEmail ?? '',
-                status: (_profile?.isPremium == true)
-                    ? tr('home_premium_member')
-                    : tr('home_standard_member'),
+                status: (_profile?.isEmployee == true)
+                    ? tr('home_employee_member')
+                    : (_profile?.isPremium == true)
+                        ? tr('home_premium_member')
+                        : tr('home_standard_member'),
+                isEmployee: _profile?.isEmployee == true,
                 avatarUrl: _profile?.avatarUrl,
                 avatarFileName: _profile?.avatarFileName,
-                showStatusInfo: _profile?.isPremium != true,
+                showStatusInfo: _profile?.isEmployee != true &&
+                    _profile?.isPremium != true,
                 onStatusInfoTap: _showEmployeeVerifyDialog,
                 onEditTap: () {
                   Navigator.of(context).push(
                     SmoothPageRoute<void>(
                       builder: (_) => PersonalInfoScreen(profile: _profile),
                     ),
-                  ).then((_) => _loadProfile());
+                  ).then((_) => _loadProfile(forceRefresh: true));
                 },
               ),
 
@@ -416,7 +501,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 20),
 
-              // App Version (dinamik — pubspec.yaml-dan oxunur)
+              // App Version (GET /api/AppVersion-dan dinamik oxunur, oflaynda lokal fallback)
               if (_appVersion != null && _appVersion!.isNotEmpty)
                 Center(
                   child: Column(

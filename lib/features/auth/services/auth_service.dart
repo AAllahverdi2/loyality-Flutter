@@ -117,6 +117,7 @@ class AuthService {
     await NotificationsHubService.instance.stop();
     await _resetUserCaches();
     await _saveSession(session);
+    unawaited(ProfileService().getMyBarcode(forceRefresh: true).catchError((_) => null));
     unawaited(SupportConversationsStore.instance.initGlobalSession());
     unawaited(NotificationsStore.instance.initGlobalSession());
     unawaited(

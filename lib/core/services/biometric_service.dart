@@ -170,20 +170,30 @@ class BiometricService {
     _isAuthenticating = true;
 
     try {
-      final canAuth = await canUseBiometrics();
-      if (!canAuth) {
+      if (biometricOnly) {
+        final canAuth = await canUseBiometrics();
+        if (!canAuth) {
+          final supported = await isDeviceSupported();
+          if (!supported) {
+            return const BiometricAuthResult(
+              status: BiometricAuthStatus.notAvailable,
+              errorMessage: 'Cihazınızda biometrik sensor mövcud deyil.',
+            );
+          }
+          return const BiometricAuthResult(
+            status: BiometricAuthStatus.notEnrolled,
+            errorMessage:
+                'Cihazınızda heç bir Face ID və ya barmaq izi qeydiyyatdan keçməyib.',
+          );
+        }
+      } else {
         final supported = await isDeviceSupported();
         if (!supported) {
           return const BiometricAuthResult(
             status: BiometricAuthStatus.notAvailable,
-            errorMessage: 'Cihazınızda biometrik sensor mövcud deyil.',
+            errorMessage: 'Cihazınızda təhlükəsizlik təsdiqi mövcud deyil.',
           );
         }
-        return const BiometricAuthResult(
-          status: BiometricAuthStatus.notEnrolled,
-          errorMessage:
-              'Cihazınızda heç bir Face ID və ya barmaq izi qeydiyyatdan keçməyib.',
-        );
       }
 
       final didAuthenticate = await _localAuth.authenticate(

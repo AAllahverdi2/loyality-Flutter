@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
+import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
 
 class EmployeeVerifyDialog extends StatefulWidget {
   const EmployeeVerifyDialog({
@@ -110,9 +111,6 @@ class _EmployeeVerifyDialogState extends State<EmployeeVerifyDialog> {
       return;
     }
 
-    final formattedValue =
-        '${cleanCode.substring(0, 3)}-${cleanCode.substring(3)}';
-
     unawaited(HapticFeedback.lightImpact().catchError((_) {}));
     setState(() {
       _errorText = null;
@@ -121,13 +119,21 @@ class _EmployeeVerifyDialogState extends State<EmployeeVerifyDialog> {
 
     try {
       if (widget.onSubmit != null) {
-        await widget.onSubmit!(formattedValue);
+        await widget.onSubmit!(cleanCode);
       }
       if (!mounted) return;
-      Navigator.of(context).pop(formattedValue);
-    } catch (_) {
+      unawaited(HapticFeedback.mediumImpact().catchError((_) {}));
+      Navigator.of(context).pop(cleanCode);
+    } catch (e) {
       if (mounted) {
-        setState(() => _submitting = false);
+        unawaited(HapticFeedback.heavyImpact().catchError((_) {}));
+        setState(() {
+          _submitting = false;
+          _errorText = ProfileService.extractErrorMessage(
+            e,
+            tr('employee_verify_failed'),
+          );
+        });
       }
     }
   }

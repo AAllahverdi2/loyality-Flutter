@@ -8,7 +8,9 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, PKAddPassesViewControllerDelegate {
   private let notificationChannelName = "com.example.loyallig_flutter/notification_permissions"
   private let appleWalletChannelName = "com.azeraholding.loyalty/apple_wallet"
+  private let defaultPassTypeIdentifier = "pass.com.azeraholding.loyalty"
   private var pendingApplePassResult: FlutterResult?
+  private var pendingApplePass: PKPass?
 
   override func application(
     _ application: UIApplication,
@@ -178,10 +180,103 @@ import UserNotifications
       DispatchQueue.main.async {
         result(PKAddPassesViewController.canAddPasses())
       }
+    case "checkPassExists":
+      checkAppleWalletPassExists(call: call, result: result)
+    case "openPassInWallet":
+      openAppleWalletPass(call: call, result: result)
     case "addPass":
       presentAppleWalletPass(call: call, result: result)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func checkAppleWalletPassExists(
+    call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self, PKPassLibrary.isPassLibraryAvailable() else {
+        result(["exists": false])
+        return
+      }
+
+      let args = call.arguments as? [String: Any]
+      let rawPassTypeId = (args?["passTypeIdentifier"] as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let targetPassTypeId = (rawPassTypeId?.isEmpty == false)
+        ? rawPassTypeId!
+        : self.defaultPassTypeIdentifier
+      let rawSerials = args?["serialNumbers"] as? [String] ?? []
+      let normalizedCandidates = Set(
+        rawSerials
+          .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+          .filter { !$0.isEmpty }
+      )
+      let matchAny = (args?["matchAnyForPassType"] as? Bool) ?? true
+
+      let library = PKPassLibrary()
+      let passes = library.passes().filter { $0.passTypeIdentifier == targetPassTypeId }
+
+      var matchedPass: PKPass?
+      if !normalizedCandidates.isEmpty {
+        matchedPass = passes.first { pass in
+          let sn = pass.serialNumber.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+          let snNoDash = sn.replacingOccurrences(of: "-", with: "")
+          return normalizedCandidates.contains(sn) || normalizedCandidates.contains(snNoDash)
+        }
+      }
+
+      if matchedPass == nil && matchAny {
+        matchedPass = passes.first
+      }
+
+      if let pass = matchedPass {
+        var payload: [String: Any] = [
+          "exists": true,
+          "serialNumber": pass.serialNumber,
+        ]
+        if let urlStr = pass.passURL?.absoluteString, !urlStr.isEmpty {
+          payload["passUrl"] = urlStr
+        }
+        result(payload)
+      } else {
+        result(["exists": false])
+      }
+    }
+  }
+
+  private func openAppleWalletPass(
+    call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    DispatchQueue.main.async { [weak self] in
+      let args = call.arguments as? [String: Any]
+      var targetUrl: URL?
+
+      if let urlStr = args?["passUrl"] as? String,
+         let parsed = URL(string: urlStr) {
+        targetUrl = parsed
+      }
+
+      if targetUrl == nil, let self = self, PKPassLibrary.isPassLibraryAvailable() {
+        let rawPassTypeId = (args?["passTypeIdentifier"] as? String)?
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetPassTypeId = (rawPassTypeId?.isEmpty == false)
+          ? rawPassTypeId!
+          : self.defaultPassTypeIdentifier
+        let pass = PKPassLibrary().passes().first { $0.passTypeIdentifier == targetPassTypeId }
+        targetUrl = pass?.passURL
+      }
+
+      guard let url = targetUrl else {
+        result(false)
+        return
+      }
+
+      UIApplication.shared.open(url, options: [:]) { success in
+        result(success)
+      }
     }
   }
 
@@ -255,6 +350,25 @@ import UserNotifications
         return
       }
 
+      if PKPassLibrary.isPassLibraryAvailable() {
+        let library = PKPassLibrary()
+        if library.containsPass(pass) {
+          var payload: [String: Any] = [
+            "added": true,
+            "alreadyExists": true,
+            "serialNumber": pass.serialNumber,
+          ]
+          if let existing = library.pass(
+            withPassTypeIdentifier: pass.passTypeIdentifier,
+            serialNumber: pass.serialNumber
+          ), let urlStr = existing.passURL?.absoluteString, !urlStr.isEmpty {
+            payload["passUrl"] = urlStr
+          }
+          result(payload)
+          return
+        }
+      }
+
       guard let addPassesVC = PKAddPassesViewController(pass: pass) else {
         result(
           FlutterError(
@@ -279,6 +393,7 @@ import UserNotifications
 
       addPassesVC.delegate = self
       addPassesVC.isModalInPresentation = true
+      self.pendingApplePass = pass
       self.pendingApplePassResult = result
       presenter.present(addPassesVC, animated: true, completion: nil)
     }
@@ -305,16 +420,43 @@ import UserNotifications
   private func finishPendingApplePassResult(_ value: Any?) {
     let callback = pendingApplePassResult
     pendingApplePassResult = nil
+    pendingApplePass = nil
     callback?(value)
   }
 
   func addPassesViewControllerDidFinish(_ controller: PKAddPassesViewController) {
+    let complete = { [weak self] in
+      guard let self = self else { return }
+      let pass = self.pendingApplePass
+      var payload: [String: Any] = [
+        "added": false,
+        "alreadyExists": false,
+      ]
+
+      if let pass = pass {
+        payload["serialNumber"] = pass.serialNumber
+        if PKPassLibrary.isPassLibraryAvailable() {
+          let library = PKPassLibrary()
+          let isAdded = library.containsPass(pass)
+          payload["added"] = isAdded
+          if isAdded, let existing = library.pass(
+            withPassTypeIdentifier: pass.passTypeIdentifier,
+            serialNumber: pass.serialNumber
+          ), let urlStr = existing.passURL?.absoluteString, !urlStr.isEmpty {
+            payload["passUrl"] = urlStr
+          }
+        }
+      }
+
+      self.finishPendingApplePassResult(payload)
+    }
+
     if controller.presentingViewController != nil {
-      controller.dismiss(animated: true) { [weak self] in
-        self?.finishPendingApplePassResult(true)
+      controller.dismiss(animated: true) {
+        complete()
       }
     } else {
-      finishPendingApplePassResult(true)
+      complete()
     }
   }
 }
