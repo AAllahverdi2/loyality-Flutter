@@ -433,6 +433,9 @@ class AppVersionService {
     );
 
     if (belowLatest) {
+      if (config.forceUpdate) {
+        return AppUpdateKind.required;
+      }
       return _isOptionalDismissed(config)
           ? AppUpdateKind.none
           : AppUpdateKind.optional;
@@ -458,16 +461,42 @@ class AppVersionService {
     return false;
   }
 
+  static int _normalizeCurrentBuildNumber(
+    int rawBuildNumber, {
+    int? targetBuildNumber,
+  }) {
+    if (rawBuildNumber <= 0) return rawBuildNumber;
+    // Flutter `flutter build apk --split-per-abi` Android-da versionCode-un önünə
+    // ABI prefiksi (1000/2000/3000/4000) əlavə edir (məs: 6 -> 2006).
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final targetIsPlain = targetBuildNumber == null ||
+        (targetBuildNumber > 0 && targetBuildNumber < 1000);
+    if (isAndroid &&
+        targetIsPlain &&
+        rawBuildNumber >= 1000 &&
+        rawBuildNumber < 5000) {
+      final stripped = rawBuildNumber % 1000;
+      if (stripped > 0) return stripped;
+    }
+    return rawBuildNumber;
+  }
+
   static bool _isCurrentBelowTarget({
     required String currentVersion,
     required int currentBuildNumber,
     required String? targetVersion,
     required int? targetBuildNumber,
   }) {
+    final effectiveBuildNumber = _normalizeCurrentBuildNumber(
+      currentBuildNumber,
+      targetBuildNumber: targetBuildNumber,
+    );
+
     if (targetBuildNumber != null &&
         targetBuildNumber > 0 &&
-        currentBuildNumber > 0) {
-      return currentBuildNumber < targetBuildNumber;
+        effectiveBuildNumber > 0) {
+      return effectiveBuildNumber < targetBuildNumber;
     }
 
     if (targetVersion != null &&
