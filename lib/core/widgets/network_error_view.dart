@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
@@ -287,21 +288,17 @@ class _GlobalNetworkErrorOverlayState extends State<GlobalNetworkErrorOverlay> {
             final hasBarcode = cleanBarcode.isNotEmpty;
 
             if (!hasBarcode) {
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-              final backgroundColor = isDark
-                  ? const Color(0xFF000000)
-                  : const Color(0xFFFFFFFF);
               return Positioned.fill(
                 child: PopScope(
                   canPop: false,
-                  child: Scaffold(
-                    backgroundColor: backgroundColor,
-                    body: SafeArea(
-                      child: NetworkErrorView(
-                        showRetryStatusFeedback: true,
-                        onRetry: () => NetworkMonitor.instance.checkConnection(),
-                      ),
-                    ),
+                  child: _OfflineGlassScaffold(
+                    key: const ValueKey('offline_glass_no_barcode'),
+                    barcode: null,
+                    isRetrying: _isRetrying,
+                    stillOfflineHint: _stillOfflineHint,
+                    onRetry: _handleRetry,
+                    onOpenFullscreen: _openFullscreen,
+                    onCopy: () async {},
                   ),
                 ),
               );
@@ -317,28 +314,32 @@ class _GlobalNetworkErrorOverlayState extends State<GlobalNetworkErrorOverlay> {
                 },
                 child: Stack(
                   children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      child: _isFullscreenBarcode
-                          ? _FullscreenOfflineBarcodeView(
-                              key: const ValueKey('fullscreen_offline_barcode'),
-                              barcode: cleanBarcode,
-                              onClose: _closeFullscreen,
-                              onCopy: () => _copyBarcode(cleanBarcode),
-                            )
-                          : _OfflineBarcodeErrorScaffold(
-                              key: const ValueKey('offline_barcode_scaffold'),
-                              barcode: cleanBarcode,
-                              isRetrying: _isRetrying,
-                              stillOfflineHint: _stillOfflineHint,
-                              onRetry: _handleRetry,
-                              onOpenFullscreen: _openFullscreen,
-                              onCopy: () => _copyBarcode(cleanBarcode),
-                            ),
+                    Positioned.fill(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 240),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: _isFullscreenBarcode
+                            ? FullscreenOfflineBarcodeView(
+                                key: const ValueKey(
+                                  'fullscreen_offline_barcode',
+                                ),
+                                barcode: cleanBarcode,
+                                onClose: _closeFullscreen,
+                                onCopy: () => _copyBarcode(cleanBarcode),
+                              )
+                            : _OfflineGlassScaffold(
+                                key: const ValueKey('offline_barcode_scaffold'),
+                                barcode: cleanBarcode,
+                                isRetrying: _isRetrying,
+                                stillOfflineHint: _stillOfflineHint,
+                                onRetry: _handleRetry,
+                                onOpenFullscreen: _openFullscreen,
+                                onCopy: () => _copyBarcode(cleanBarcode),
+                              ),
+                      ),
                     ),
-                    _OfflineCopiedToast(
+                    OfflineCopiedToast(
                       visible: _showCopiedToast,
                       onLightCanvas: _isFullscreenBarcode,
                     ),
@@ -353,8 +354,8 @@ class _GlobalNetworkErrorOverlayState extends State<GlobalNetworkErrorOverlay> {
   }
 }
 
-class _OfflineBarcodeErrorScaffold extends StatelessWidget {
-  const _OfflineBarcodeErrorScaffold({
+class _OfflineGlassScaffold extends StatelessWidget {
+  const _OfflineGlassScaffold({
     super.key,
     required this.barcode,
     required this.isRetrying,
@@ -364,7 +365,7 @@ class _OfflineBarcodeErrorScaffold extends StatelessWidget {
     required this.onCopy,
   });
 
-  final String barcode;
+  final String? barcode;
   final bool isRetrying;
   final bool stillOfflineHint;
   final Future<void> Function() onRetry;
@@ -373,40 +374,67 @@ class _OfflineBarcodeErrorScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor =
-        isDark ? const Color(0xFF000000) : const Color(0xFFF6F7F9);
-    final secondaryTextColor =
-        isDark ? const Color(0xFFA1A1AA) : const Color(0xFF6B7280);
-    final pillBg = AppColors.base.withValues(alpha: isDark ? 0.16 : 0.09);
-    final pillBorder = AppColors.base.withValues(alpha: isDark ? 0.34 : 0.22);
-    final pillIconColor =
-        isDark ? const Color(0xFFF87171) : AppColors.base;
-    final pillTextColor =
-        isDark ? const Color(0xFFFCA5A5) : AppColors.dark;
+    final hasBarcode = barcode != null && barcode!.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      body: Stack(
+    return Material(
+      color: Colors.transparent,
+      child: Stack(
         children: [
-          // Üst hissədə zərif atmosferik qırmızı parıltı
-          Positioned(
-            top: -120,
-            left: -80,
-            right: -80,
-            height: 360,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.topCenter,
-                    radius: 0.95,
-                    colors: [
-                      AppColors.base.withValues(alpha: isDark ? 0.18 : 0.07),
-                      Colors.transparent,
-                    ],
-                  ),
+          // Dərin tünd gecə fonu + zərif qırmızı/göy atmosfer parıltıları
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF0A0D14),
+                    Color(0xFF07090E),
+                    Color(0xFF0B0A10),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -90,
+                    right: -60,
+                    width: 300,
+                    height: 300,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              AppColors.base.withValues(alpha: 0.22),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -100,
+                    left: -60,
+                    width: 280,
+                    height: 280,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              const Color(0xFF1E293B).withValues(alpha: 0.35),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -415,137 +443,278 @@ class _OfflineBarcodeErrorScaffold extends StatelessWidget {
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 24,
+                  horizontal: 18,
+                  vertical: 20,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Şəbəkə status nişanı
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                  constraints: BoxConstraints(maxWidth: hasBarcode ? 386 : 366),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          blurRadius: 36,
+                          offset: const Offset(0, 18),
+                          spreadRadius: -4,
                         ),
-                        decoration: BoxDecoration(
-                          color: pillBg,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: pillBorder),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.wifi_off_rounded,
-                              size: 16,
-                              color: pillIconColor,
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(28),
+                            gradient: LinearGradient(
+                              colors: [
+                                const Color(0xFF1A1D26).withValues(alpha: 0.88),
+                                const Color(0xFF101218).withValues(alpha: 0.92),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              tr('network_error_title'),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: pillTextColor,
-                                letterSpacing: -0.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Qısa və aydın izah
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          tr('offline_barcode_desc'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.48,
-                            color: secondaryTextColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Premium Azera Oflayn Loyallıq Kartı
-                      _OfflineLoyaltyBarcodeCard(
-                        barcode: barcode,
-                        isDark: isDark,
-                        onTapCard: onOpenFullscreen,
-                        onCopy: onCopy,
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Yenidən cəhd et düyməsi
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: isRetrying ? null : onRetry,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.base,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor:
-                                AppColors.base.withValues(alpha: 0.7),
-                            disabledForegroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              width: 1,
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          child: Stack(
                             children: [
-                              if (isRetrying)
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
+                              // Üst-sağ qırmızı parıltı
+                              Positioned(
+                                top: -40,
+                                right: -40,
+                                width: 220,
+                                height: 220,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          const Color(0xFFE52536)
+                                              .withValues(alpha: 0.28),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                )
-                              else
-                                const Icon(Icons.refresh_rounded, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                isRetrying
-                                    ? tr('network_checking')
-                                    : tr('network_error_retry'),
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+
+                              // Orta-sol zərif qırmızı parıltı
+                              Positioned(
+                                top: 150,
+                                left: -70,
+                                width: 210,
+                                height: 210,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          const Color(0xFFDC2626)
+                                              .withValues(alpha: 0.22),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              // Alt qırmızı əks-işıq
+                              Positioned(
+                                bottom: -60,
+                                right: -20,
+                                width: 200,
+                                height: 160,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          const Color(0xFFFF2E43)
+                                              .withValues(alpha: 0.18),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              Padding(
+                                padding: hasBarcode
+                                    ? const EdgeInsets.fromLTRB(16, 16, 16, 18)
+                                    : const EdgeInsets.fromLTRB(22, 26, 22, 20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (hasBarcode) ...[
+                                      // 1. Barkod kartı ən yuxarıda
+                                      OfflineLoyaltyBarcodeCard(
+                                        barcode: barcode!,
+                                        isDark: true,
+                                        onTapCard: onOpenFullscreen,
+                                        onCopy: onCopy,
+                                      ),
+                                      const SizedBox(height: 18),
+
+                                      // 2. Şəbəkə statusu başlığı + izah (tam enli)
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.wifi_off_rounded,
+                                                    size: 18,
+                                                    color: Color(0xFFFF5C6C),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Text(
+                                                      tr('network_error_title'),
+                                                      style: const TextStyle(
+                                                        fontSize: 16.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: Colors.white,
+                                                        letterSpacing: -0.2,
+                                                        height: 1.28,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                tr('offline_barcode_desc'),
+                                                style: TextStyle(
+                                                  fontSize: 13.2,
+                                                  height: 1.5,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.74),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+                                    ] else ...[
+                                      // Barkod yoxdursa (giriş olunmayıbsa) mərkəzləşdirilmiş şüşə xəta görünüşü
+                                      Container(
+                                        width: 60,
+                                        height: 60,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          gradient: const LinearGradient(
+                                            colors: [
+                                              Color(0xFFFF4B5C),
+                                              Color(0xFFDC2638),
+                                              Color(0xFFB91C2B),
+                                            ],
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.34),
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: const Color(0xFFFF2E43)
+                                                  .withValues(alpha: 0.45),
+                                              blurRadius: 18,
+                                              offset: const Offset(0, 6),
+                                            ),
+                                          ],
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.wifi_off_rounded,
+                                          size: 28,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+                                      Text(
+                                        tr('network_error_title'),
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          fontSize: 18.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                          letterSpacing: -0.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        tr('network_error_desc'),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          height: 1.5,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.74),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 22),
+                                    ],
+
+                                    // 3. Parlaq qırmızı şüşə "Yenidən cəhd et" düyməsi
+                                    _OfflineGlassRetryButton(
+                                      label: isRetrying
+                                          ? tr('network_checking')
+                                          : tr('network_error_retry'),
+                                      loading: isRetrying,
+                                      onTap: onRetry,
+                                    ),
+
+                                    AnimatedSize(
+                                      duration:
+                                          const Duration(milliseconds: 200),
+                                      curve: Curves.easeOut,
+                                      child: stillOfflineHint
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 12,
+                                              ),
+                                              child: Text(
+                                                tr('network_still_offline'),
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: Color(0xFFFCA5A5),
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                        child: stillOfflineHint
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Text(
-                                  tr('network_still_offline'),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.error,
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -557,26 +726,139 @@ class _OfflineBarcodeErrorScaffold extends StatelessWidget {
   }
 }
 
-class _OfflineLoyaltyBarcodeCard extends StatefulWidget {
-  const _OfflineLoyaltyBarcodeCard({
+class _OfflineGlassRetryButton extends StatefulWidget {
+  const _OfflineGlassRetryButton({
+    required this.label,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool loading;
+  final Future<void> Function() onTap;
+
+  @override
+  State<_OfflineGlassRetryButton> createState() =>
+      _OfflineGlassRetryButtonState();
+}
+
+class _OfflineGlassRetryButtonState extends State<_OfflineGlassRetryButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: widget.loading ? null : (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.975 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: Container(
+          width: double.infinity,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFFFF4B5C),
+                Color(0xFFE62739),
+                Color(0xFFC91B2C),
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.34),
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFFFF2E43).withValues(alpha: 0.42),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+                spreadRadius: -2,
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: widget.loading ? null : () => widget.onTap(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (widget.loading) ...[
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ] else ...[
+                      const Icon(
+                        Icons.refresh_rounded,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ],
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class OfflineLoyaltyBarcodeCard extends StatefulWidget {
+  const OfflineLoyaltyBarcodeCard({
+    super.key,
     required this.barcode,
     required this.isDark,
     required this.onTapCard,
     required this.onCopy,
+    this.badgeText,
+    this.compact = false,
   });
 
   final String barcode;
   final bool isDark;
   final VoidCallback onTapCard;
   final Future<void> Function() onCopy;
+  final String? badgeText;
+  final bool compact;
 
   @override
-  State<_OfflineLoyaltyBarcodeCard> createState() =>
+  State<OfflineLoyaltyBarcodeCard> createState() =>
       _OfflineLoyaltyBarcodeCardState();
 }
 
 class _OfflineLoyaltyBarcodeCardState
-    extends State<_OfflineLoyaltyBarcodeCard> {
+    extends State<OfflineLoyaltyBarcodeCard> {
   bool _pressed = false;
   bool _copied = false;
   Timer? _copiedResetTimer;
@@ -601,6 +883,12 @@ class _OfflineLoyaltyBarcodeCardState
 
   @override
   Widget build(BuildContext context) {
+    final compact = widget.compact;
+    final radius = compact ? 20.0 : 22.0;
+    final innerRadius = compact ? 14.0 : 16.0;
+    final barcodeHeight = compact ? 54.0 : 64.0;
+    final badgeLabel = widget.badgeText ?? tr('offline_barcode_badge');
+
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapCancel: () => setState(() => _pressed = false),
@@ -608,181 +896,193 @@ class _OfflineLoyaltyBarcodeCardState
       onTap: widget.onTapCard,
       child: AnimatedScale(
         scale: _pressed ? 0.985 : 1.0,
-        duration: const Duration(milliseconds: 130),
+        duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.17),
+              width: 1,
+            ),
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFF282D3A),
+                Color(0xFF171A23),
+                Color(0xFF121218),
+              ],
+              stops: [0.0, 0.55, 1.0],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: widget.isDark ? 0.65 : 0.22,
-                ),
-                offset: const Offset(0, 18),
-                blurRadius: 34,
-                spreadRadius: -6,
+                color: Colors.black.withValues(alpha: 0.36),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+                spreadRadius: -4,
               ),
-              if (widget.isDark)
-                BoxShadow(
-                  color: AppColors.base.withValues(alpha: 0.14),
-                  offset: const Offset(0, 4),
-                  blurRadius: 24,
-                  spreadRadius: -4,
-                ),
             ],
           ),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(
-                color: Colors.white.withValues(
-                  alpha: widget.isDark ? 0.14 : 0.08,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius - 1),
+            child: Stack(
+              children: [
+                // Üst-sağ qırmızı işıltı
+                Positioned(
+                  top: -55,
+                  right: -45,
+                  width: 190,
+                  height: 190,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFFE52536).withValues(alpha: 0.38),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                width: 1,
-              ),
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xFF3E4554),
-                  Color(0xFF171A22),
-                  Color(0xFF0A0B0E),
-                ],
-                stops: [0.0, 0.55, 1.0],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(25),
-              child: Stack(
-                children: [
-                  // Dekorativ üst-sağ qırmızı işıltı dairəsi
-                  Positioned(
-                    top: -70,
-                    right: -60,
-                    width: 210,
-                    height: 210,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              AppColors.base.withValues(alpha: 0.28),
-                              Colors.transparent,
-                            ],
-                          ),
+
+                // Alt-sol zərif qırmızı parıltı
+                Positioned(
+                  bottom: -65,
+                  left: -35,
+                  width: 170,
+                  height: 170,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFFB91C1C).withValues(alpha: 0.30),
+                            Colors.transparent,
+                          ],
                         ),
                       ),
                     ),
                   ),
+                ),
 
-                  // Dekorativ alt-sol yumşaq işıq dairəsi
-                  Positioned(
-                    bottom: -95,
-                    left: -45,
-                    width: 230,
-                    height: 230,
-                    child: IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.05),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Kartın əsas məzmunu
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Yuxarı sətir: Azera loqosu + Oflayn kart nişanı
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Image.asset(
-                                'assets/logo.png',
-                                width: 136,
-                                height: 34,
-                                fit: BoxFit.contain,
-                                alignment: Alignment.centerLeft,
-                                color: Colors.white,
-                                colorBlendMode: BlendMode.srcIn,
+                // Kartın əsas məzmunu
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 13, 12, 11),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Yuxarı sətir: Azera loqosu + Qırmızı status nişanı
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Image.asset(
+                              'assets/logo.png',
+                              width: compact ? 104 : 112,
+                              height: compact ? 25 : 28,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.centerLeft,
+                              color: Colors.white,
+                              colorBlendMode: BlendMode.srcIn,
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 5.5,
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 6.5,
-                                      height: 6.5,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF4ADE80),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      tr('offline_barcode_badge'),
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                        letterSpacing: 0.1,
-                                      ),
-                                    ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    const Color(0xFFEF3345)
+                                        .withValues(alpha: 0.78),
+                                    const Color(0xFF991B26)
+                                        .withValues(alpha: 0.78),
                                   ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
                                 ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFFFCA5A5)
+                                      .withValues(alpha: 0.45),
+                                  width: 0.9,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFEF3345)
+                                        .withValues(alpha: 0.32),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFF6B7A),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    badgeLabel,
+                                    style: TextStyle(
+                                      fontSize: compact ? 10.5 : 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                      letterSpacing: 0.1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 16),
+                      ),
+                      const SizedBox(height: 12),
 
-                        // Saf ağ skaner-hazır barkod paneli
-                        Container(
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                offset: const Offset(0, 6),
-                                blurRadius: 16,
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              BarcodeWidget(
+                      // Ağ barkod paneli (üst saf ağ, alt yumşaq boz nömrə zolağı)
+                      Container(
+                        width: double.infinity,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(innerRadius),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              offset: const Offset(0, 6),
+                              blurRadius: 14,
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                              child: BarcodeWidget(
                                 barcode: Barcode.code128(),
                                 data: widget.barcode,
                                 width: double.infinity,
-                                height: 78,
+                                height: barcodeHeight,
                                 drawText: false,
                                 color: Colors.black,
-                                errorBuilder: (context, error) => const SizedBox(
-                                  height: 78,
-                                  child: Center(
+                                errorBuilder: (context, error) => SizedBox(
+                                  height: barcodeHeight,
+                                  child: const Center(
                                     child: Icon(
                                       Icons.qr_code_2_rounded,
                                       size: 32,
@@ -791,18 +1091,19 @@ class _OfflineLoyaltyBarcodeCardState
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
-                              Container(
-                                height: 1,
-                                width: double.infinity,
-                                color: const Color(0xFFF1F5F9),
+                            ),
+                            Container(
+                              width: double.infinity,
+                              color: const Color(0xFFF3F5F9),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
                               ),
-                              const SizedBox(height: 10),
-                              Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  const SizedBox(width: 40),
+                                  const SizedBox(width: 36),
                                   Flexible(
                                     child: Text(
                                       widget.barcode,
@@ -810,31 +1111,31 @@ class _OfflineLoyaltyBarcodeCardState
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
                                         color: Color(0xFF111827),
                                         letterSpacing: 2.2,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: _handleCopyTap,
                                     child: AnimatedContainer(
                                       duration:
                                           const Duration(milliseconds: 180),
-                                      width: 32,
-                                      height: 32,
+                                      width: 28,
+                                      height: 28,
                                       decoration: BoxDecoration(
                                         color: _copied
                                             ? const Color(0xFFDCFCE7)
-                                            : const Color(0xFFF3F4F6),
-                                        borderRadius: BorderRadius.circular(9),
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
                                           color: _copied
                                               ? const Color(0xFF86EFAC)
-                                              : const Color(0xFFE5E7EB),
+                                              : const Color(0xFFD1D5DB),
                                         ),
                                       ),
                                       alignment: Alignment.center,
@@ -842,47 +1143,47 @@ class _OfflineLoyaltyBarcodeCardState
                                         _copied
                                             ? Icons.check_rounded
                                             : Icons.copy_rounded,
-                                        size: 16,
+                                        size: 14.5,
                                         color: _copied
                                             ? const Color(0xFF16A34A)
-                                            : const Color(0xFF374151),
+                                            : const Color(0xFF4B5563),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Tam ekran üçün toxunma ipucu
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.open_in_full_rounded,
-                              size: 14,
-                              color: Colors.white.withValues(alpha: 0.72),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              tr('offline_barcode_tap_fullscreen'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white.withValues(alpha: 0.78),
-                                letterSpacing: 0.1,
-                              ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Tam ekran üçün toxunma ipucu
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.open_in_full_rounded,
+                            size: 12.5,
+                            color: Colors.white.withValues(alpha: 0.72),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            tr('offline_barcode_tap_fullscreen'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.76),
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -891,8 +1192,8 @@ class _OfflineLoyaltyBarcodeCardState
   }
 }
 
-class _FullscreenOfflineBarcodeView extends StatefulWidget {
-  const _FullscreenOfflineBarcodeView({
+class FullscreenOfflineBarcodeView extends StatefulWidget {
+  const FullscreenOfflineBarcodeView({
     super.key,
     required this.barcode,
     required this.onClose,
@@ -904,12 +1205,12 @@ class _FullscreenOfflineBarcodeView extends StatefulWidget {
   final Future<void> Function() onCopy;
 
   @override
-  State<_FullscreenOfflineBarcodeView> createState() =>
+  State<FullscreenOfflineBarcodeView> createState() =>
       _FullscreenOfflineBarcodeViewState();
 }
 
 class _FullscreenOfflineBarcodeViewState
-    extends State<_FullscreenOfflineBarcodeView> {
+    extends State<FullscreenOfflineBarcodeView> {
   bool _copied = false;
   Timer? _copiedResetTimer;
 
@@ -1156,8 +1457,9 @@ class _FullscreenOfflineBarcodeViewState
   }
 }
 
-class _OfflineCopiedToast extends StatelessWidget {
-  const _OfflineCopiedToast({
+class OfflineCopiedToast extends StatelessWidget {
+  const OfflineCopiedToast({
+    super.key,
     required this.visible,
     required this.onLightCanvas,
   });

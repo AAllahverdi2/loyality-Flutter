@@ -15,12 +15,20 @@ class ProfileService {
   final ApiClient _client = ApiClient.instance;
 
   static UserProfile? cachedProfile;
+  static final ValueNotifier<UserProfile?> profileNotifier =
+      ValueNotifier<UserProfile?>(null);
   static String? cachedBarcode;
 
   /// İstifadəçi çıxış etdikdə və ya başqa hesabla daxil olduqda keşi təmizləyir
   static void clearCache() {
     cachedProfile = null;
+    profileNotifier.value = null;
     cachedBarcode = null;
+  }
+
+  static void _updateCachedProfile(UserProfile? profile) {
+    cachedProfile = profile;
+    profileNotifier.value = profile;
   }
 
   // İstifadəçinin şəxsi profil məlumatlarını gətirmək
@@ -38,7 +46,16 @@ class ProfileService {
           if (result is Map) {
             final profile =
                 UserProfile.fromJson(Map<String, dynamic>.from(result));
-            cachedProfile = profile;
+            _updateCachedProfile(profile);
+            if (kDebugMode) {
+              debugPrint(
+                '👤 [MY_PROFILE]: isEmployee=${profile.isEmployee}, '
+                'isPremium=${profile.isPremium}, '
+                'customerType=${profile.customerType}, '
+                'customerTypeName=${profile.customerTypeName}, '
+                'personalCode=${profile.personalCode}',
+              );
+            }
             if (profile.barcode != null && profile.barcode!.isNotEmpty) {
               cachedBarcode = profile.barcode;
               TokenStorage.saveBarcode(profile.barcode!);
@@ -277,25 +294,31 @@ class ProfileService {
 
       // Keşdəki profili yeniləyirik ki, yeni email dərhal əks olunsun
     if (cachedProfile != null) {
-      cachedProfile = UserProfile(
-        id: cachedProfile!.id,
-        email: newEmail.trim(),
-        phoneNumber: cachedProfile!.phoneNumber,
-        barcode: cachedProfile!.barcode,
-        isPremium: cachedProfile!.isPremium,
-        authProvider: cachedProfile!.authProvider,
-        lastLoginAt: cachedProfile!.lastLoginAt,
-        firstName: cachedProfile!.firstName,
-        lastName: cachedProfile!.lastName,
-        fullName: cachedProfile!.fullName,
-        birthDate: cachedProfile!.birthDate,
-        gender: cachedProfile!.gender,
-        genderName: cachedProfile!.genderName,
-        avatarFileId: cachedProfile!.avatarFileId,
-        avatarFileName: cachedProfile!.avatarFileName,
-        hasPinCode: cachedProfile!.hasPinCode,
-        isHideEmail: cachedProfile!.isHideEmail,
-        isTwoFactorEnabled: cachedProfile!.isTwoFactorEnabled,
+      _updateCachedProfile(
+        UserProfile(
+          id: cachedProfile!.id,
+          email: newEmail.trim(),
+          phoneNumber: cachedProfile!.phoneNumber,
+          barcode: cachedProfile!.barcode,
+          isPremium: cachedProfile!.isPremium,
+          isEmployee: cachedProfile!.isEmployee,
+          personalCode: cachedProfile!.personalCode,
+          customerType: cachedProfile!.customerType,
+          customerTypeName: cachedProfile!.customerTypeName,
+          authProvider: cachedProfile!.authProvider,
+          lastLoginAt: cachedProfile!.lastLoginAt,
+          firstName: cachedProfile!.firstName,
+          lastName: cachedProfile!.lastName,
+          fullName: cachedProfile!.fullName,
+          birthDate: cachedProfile!.birthDate,
+          gender: cachedProfile!.gender,
+          genderName: cachedProfile!.genderName,
+          avatarFileId: cachedProfile!.avatarFileId,
+          avatarFileName: cachedProfile!.avatarFileName,
+          hasPinCode: cachedProfile!.hasPinCode,
+          isHideEmail: cachedProfile!.isHideEmail,
+          isTwoFactorEnabled: cachedProfile!.isTwoFactorEnabled,
+        ),
       );
     }
   }
@@ -317,12 +340,111 @@ class ProfileService {
     _ensureSuccess(response);
   }
 
+  /// Fərdi kodla əməkdaş statusunu təsdiqləyir (POST /api/users/verifyPersonalCode)
+  Future<UserProfile?> verifyPersonalCode(String personalCode) async {
+    final cleanCode = personalCode
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .toUpperCase()
+        .trim();
+
+    try {
+      final response = await _client.post(
+        ApiEndpoints.verifyPersonalCode,
+        data: {'personalCode': cleanCode},
+      );
+      _ensureSuccess(response);
+
+      if (cachedProfile != null) {
+        _updateCachedProfile(
+          cachedProfile!.copyWith(
+            isEmployee: true,
+            isPremium: false,
+            personalCode: cleanCode,
+          ),
+        );
+      }
+
+      try {
+        final refreshed = await getMyProfile(forceRefresh: true);
+        if (refreshed != null) {
+          if (!refreshed.isEmployee) {
+            final synced = refreshed.copyWith(
+              isEmployee: true,
+              isPremium: false,
+              personalCode: refreshed.personalCode ?? cleanCode,
+            );
+            _updateCachedProfile(synced);
+            return synced;
+          }
+          return refreshed;
+        }
+      } catch (_) {}
+
+      return cachedProfile;
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      final data = e.response?.data;
+      final errCode = data is Map ? data['errorCode']?.toString().trim() : null;
+
+      if (errCode == 'user.already_employee') {
+        if (cachedProfile != null) {
+          _updateCachedProfile(
+            cachedProfile!.copyWith(
+              isEmployee: true,
+              isPremium: false,
+            ),
+          );
+        }
+        try {
+          await getMyProfile(forceRefresh: true);
+        } catch (_) {}
+      }
+
+      final mapped = _mapPersonalCodeErrorCode(
+        errCode,
+        statusCode: statusCode,
+      );
+      if (mapped != null) {
+        throw Exception(mapped);
+      }
+      throw Exception(
+        extractErrorMessage(e, tr('employee_verify_failed')),
+      );
+    }
+  }
+
+  static String? _mapPersonalCodeErrorCode(
+    String? errCode, {
+    int? statusCode,
+  }) {
+    if (statusCode == 429 || errCode == 'user.rate_limited') {
+      return tr('employee_verify_rate_limited');
+    }
+    switch (errCode) {
+      case 'user.invalid_personal_code':
+        return tr('employee_verify_invalid_code');
+      case 'user.personal_code_already_used':
+        return tr('employee_verify_already_used');
+      case 'user.already_employee':
+        return tr('employee_verify_already_employee');
+      default:
+        return null;
+    }
+  }
+
   void _ensureSuccess(Response response) {
     final data = response.data;
     if (data is Map && data['isSuccess'] == false) {
       final errCode = data['errorCode']?.toString().trim();
       if (errCode == 'auth.account_pending_deletion') {
         throw Exception(tr('auth_account_pending_deletion'));
+      }
+      final personalCodeErr = _mapPersonalCodeErrorCode(
+        errCode,
+        statusCode: response.statusCode,
+      );
+      if (personalCodeErr != null) {
+        throw Exception(personalCodeErr);
       }
       final errMsg = data['errorMessage']?.toString() ??
           data['message']?.toString() ??
@@ -339,6 +461,13 @@ class ProfileService {
         final errCode = data['errorCode']?.toString().trim();
         if (errCode == 'auth.account_pending_deletion') {
           return tr('auth_account_pending_deletion');
+        }
+        final personalCodeErr = _mapPersonalCodeErrorCode(
+          errCode,
+          statusCode: error.response?.statusCode,
+        );
+        if (personalCodeErr != null) {
+          return personalCodeErr;
         }
         final rawError = data['errorMessage']?.toString() ??
             data['message']?.toString() ??

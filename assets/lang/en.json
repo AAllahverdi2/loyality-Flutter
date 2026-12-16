@@ -58,6 +58,7 @@
   "home_scan_barcode": "Show Barcode",
   "home_premium_member": "Premium Member",
   "home_standard_member": "Standard Member",
+  "home_employee_member": "Employee",
   "home_earn_more": "Earn more bonuses",
   "home_more_details": "Details",
 
@@ -563,6 +564,7 @@
   "app_update_later": "Later",
   "app_update_recheck": "Check again",
   "app_update_store_error": "Could not open the store page. Please update the app manually from the store.",
+  "app_update_barcode_badge": "Loyalty card",
   "offline_barcode_desc": "No internet connection or server unavailable. You can still use your loyalty card offline at checkout.",
   "offline_barcode_badge": "Offline card",
   "offline_barcode_tap_fullscreen": "Tap for full screen",
@@ -586,6 +588,12 @@
   "employee_verify_incomplete_error": "Please enter the full 6-character code (e.g. T6Y-HH8)",
   "employee_verify_submit": "Submit",
   "employee_verify_submitted": "Your personal user number has been submitted for verification",
+  "employee_verify_success": "Your employee status has been verified",
+  "employee_verify_failed": "Verification failed",
+  "employee_verify_invalid_code": "Invalid personal user number",
+  "employee_verify_already_used": "This personal code is already used by another account",
+  "employee_verify_already_employee": "Your account is already verified as an employee",
+  "employee_verify_rate_limited": "Too many attempts (max 5 per hour). Please try again later",
   "two_fa_title": "Two-Factor Security (2FA)",
   "two_fa_security_subtitle": "Extra protection with an authenticator app",
   "two_fa_authenticator_title": "Authenticator App",
@@ -706,5 +714,11 @@
   "wallet_apple_open_error": "Could not open Apple Wallet",
   "wallet_apple_invalid_pass": "Apple Wallet pass file is invalid",
   "wallet_apple_not_supported": "Apple Wallet is not supported on this device",
-  "wallet_apple_ios_only": "Apple Wallet is only available on iPhone devices"
+  "wallet_apple_ios_only": "Apple Wallet is only available on iPhone devices",
+  "wallet_apple_already_added": "Added to Apple Wallet",
+  "wallet_apple_open_in_wallet": "Open in Apple Wallet",
+  "wallet_auth_biometric_reason": "Verify your identity to add your card to Wallet",
+  "wallet_auth_pin_title": "PIN Verification",
+  "wallet_auth_pin_subtitle": "Enter your 4-digit PIN code to add your card to Wallet",
+  "wallet_auth_setup_required": "Please enable biometrics on your device or set a PIN code in the app to add to Wallet"
 }

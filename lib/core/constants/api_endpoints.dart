@@ -49,6 +49,7 @@ class ApiEndpoints {
   static const String changeEmailSendNewCode =
       '/api/Users/changeEmail/sendNewCode';
   static const String changeEmailConfirm = '/api/Users/changeEmail/confirm';
+  static const String verifyPersonalCode = '/api/users/verifyPersonalCode';
 
   // Two-Factor Authentication (2FA) & Trusted Devices
   static const String twoFactorStatus = '/api/users/twoFactor/status';

@@ -31,6 +31,18 @@ class AppVersionPlatformConfig {
   final String? title;
   final String? message;
 
+  String get formattedVersion {
+    final ver = (latestVersion?.trim().isNotEmpty ?? false)
+        ? latestVersion!.trim()
+        : (minVersion?.trim() ?? '');
+    final build = latestBuildNumber ?? minBuildNumber;
+    if (ver.isEmpty) return '';
+    if (build != null && build > 0) {
+      return '$ver ($build)';
+    }
+    return ver;
+  }
+
   factory AppVersionPlatformConfig.fromJson(Map<String, dynamic> json) {
     return AppVersionPlatformConfig(
       minVersion: _readString(json, const ['minVersion', 'MinVersion']),
@@ -150,6 +162,8 @@ class AppVersionService {
 
   final ValueNotifier<AppUpdateState> stateNotifier =
       ValueNotifier<AppUpdateState>(const AppUpdateState.none());
+  final ValueNotifier<AppVersionPlatformConfig?> platformConfigNotifier =
+      ValueNotifier<AppVersionPlatformConfig?>(null);
 
   Future<AppUpdateState>? _activeCheck;
   DateTime? _lastSuccessfulCheck;
@@ -158,7 +172,70 @@ class AppVersionService {
   bool _reconnectAttached = false;
 
   AppUpdateState get state => stateNotifier.value;
+  AppVersionPlatformConfig? get latestPlatformConfig =>
+      platformConfigNotifier.value;
   bool get isForceUpdateRequired => stateNotifier.value.isForceRequired;
+
+  String get _currentPlatformKey => kIsWeb
+      ? 'android'
+      : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+
+  /// Cari platforma (Android/iOS) üçün `/api/AppVersion` məlumatını gətirir.
+  Future<AppVersionPlatformConfig?> fetchPlatformConfig({
+    bool force = false,
+  }) async {
+    if (!force && platformConfigNotifier.value != null) {
+      return platformConfigNotifier.value;
+    }
+
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: ApiEndpoints.baseUrl,
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 6),
+        headers: {
+          'Accept': 'application/json',
+          ApiEndpoints.appTokenHeader: ApiEndpoints.appToken,
+          'Accept-Language': AppLocalizations.currentLanguageCode,
+        },
+      ),
+    );
+
+    try {
+      final response = await dio.get<dynamic>(ApiEndpoints.appVersion);
+      if (response.statusCode != 200 || response.data is! Map) {
+        return platformConfigNotifier.value;
+      }
+
+      final body = Map<String, dynamic>.from(response.data as Map);
+      final isSuccess = body['isSuccess'] ?? body['IsSuccess'];
+      if (isSuccess is bool && !isSuccess) {
+        return platformConfigNotifier.value;
+      }
+
+      final rawResult = body['result'] ?? body['Result'];
+      if (rawResult is! Map) {
+        return platformConfigNotifier.value;
+      }
+
+      final resultMap = Map<String, dynamic>.from(rawResult);
+      final platformJson = _extractPlatformMap(resultMap, _currentPlatformKey);
+      if (platformJson == null) {
+        return platformConfigNotifier.value;
+      }
+
+      final config = AppVersionPlatformConfig.fromJson(platformJson);
+      platformConfigNotifier.value = config;
+      return config;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('⚠️ [APP VERSION] Platform config fetch failed: $e');
+      }
+      return platformConfigNotifier.value;
+    } finally {
+      dio.close();
+    }
+  }
 
   void init() {
     if (_reconnectAttached) return;
@@ -260,6 +337,7 @@ class AppVersionService {
       }
 
       final config = AppVersionPlatformConfig.fromJson(platformJson);
+      platformConfigNotifier.value = config;
       final kind = _evaluateUpdateKind(
         currentVersion: currentVersion,
         currentBuildNumber: currentBuildNumber,

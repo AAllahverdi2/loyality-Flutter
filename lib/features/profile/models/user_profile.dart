@@ -6,6 +6,10 @@ class UserProfile {
   final String? phoneNumber;
   final String? barcode;
   final bool isPremium;
+  final bool isEmployee;
+  final String? personalCode;
+  final dynamic customerType;
+  final String? customerTypeName;
   final String? authProvider;
   final DateTime? lastLoginAt;
   final String? firstName;
@@ -26,6 +30,10 @@ class UserProfile {
     this.phoneNumber,
     this.barcode,
     this.isPremium = false,
+    this.isEmployee = false,
+    this.personalCode,
+    this.customerType,
+    this.customerTypeName,
     this.authProvider,
     this.lastLoginAt,
     this.firstName,
@@ -41,13 +49,49 @@ class UserProfile {
     this.isTwoFactorEnabled = false,
   });
 
+  static bool _parseBool(dynamic raw) {
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw?.toString().trim().toLowerCase();
+    return s == 'true' || s == '1';
+  }
+
   factory UserProfile.fromJson(Map<String, dynamic> json) {
+    final customerType = json['customerType'] ?? json['CustomerType'];
+    final customerTypeName =
+        (json['customerTypeName'] ?? json['CustomerTypeName'])?.toString();
+    final ctLower = customerType?.toString().trim().toLowerCase() ?? '';
+    final ctNameLower = customerTypeName?.trim().toLowerCase() ?? '';
+
+    final detectedEmployee = _parseBool(json['isEmployee']) ||
+        _parseBool(json['IsEmployee']) ||
+        _parseBool(json['is_employee']) ||
+        ctLower == 'employee' ||
+        ctLower == 'əməkdaş' ||
+        ctLower == 'emekdas' ||
+        ctNameLower.contains('employee') ||
+        ctNameLower.contains('əməkdaş') ||
+        ctNameLower.contains('emekdas') ||
+        ctNameLower.contains('сотрудник');
+
+    final detectedPremium = !detectedEmployee &&
+        (_parseBool(json['isPremium']) ||
+            _parseBool(json['IsPremium']) ||
+            _parseBool(json['is_premium']) ||
+            ctLower == 'premium' ||
+            ctNameLower.contains('premium') ||
+            ctNameLower.contains('премиум'));
+
     return UserProfile(
       id: json['id'] as String?,
       email: json['email'] as String?,
       phoneNumber: json['phoneNumber'] as String?,
       barcode: json['barcode'] as String?,
-      isPremium: json['isPremium'] as bool? ?? false,
+      isPremium: detectedPremium,
+      isEmployee: detectedEmployee,
+      personalCode: (json['personalCode'] ?? json['PersonalCode'])?.toString(),
+      customerType: customerType,
+      customerTypeName: customerTypeName,
       authProvider: json['authProvider']?.toString(),
       lastLoginAt: json['lastLoginAt'] != null
           ? DateTime.tryParse(json['lastLoginAt'].toString())
@@ -76,6 +120,10 @@ class UserProfile {
       'phoneNumber': phoneNumber,
       'barcode': barcode,
       'isPremium': isPremium,
+      'isEmployee': isEmployee,
+      'personalCode': personalCode,
+      'customerType': customerType,
+      'customerTypeName': customerTypeName,
       'authProvider': authProvider,
       'lastLoginAt': lastLoginAt?.toIso8601String(),
       'firstName': firstName,
@@ -93,6 +141,11 @@ class UserProfile {
   }
 
   UserProfile copyWith({
+    bool? isPremium,
+    bool? isEmployee,
+    String? personalCode,
+    dynamic customerType,
+    String? customerTypeName,
     bool? isTwoFactorEnabled,
   }) {
     return UserProfile(
@@ -100,7 +153,11 @@ class UserProfile {
       email: email,
       phoneNumber: phoneNumber,
       barcode: barcode,
-      isPremium: isPremium,
+      isPremium: isPremium ?? this.isPremium,
+      isEmployee: isEmployee ?? this.isEmployee,
+      personalCode: personalCode ?? this.personalCode,
+      customerType: customerType ?? this.customerType,
+      customerTypeName: customerTypeName ?? this.customerTypeName,
       authProvider: authProvider,
       lastLoginAt: lastLoginAt,
       firstName: firstName,

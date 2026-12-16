@@ -9,6 +9,7 @@ import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/network/token_storage.dart';
 import 'package:loyallig_flutter/core/services/apple_wallet_service.dart';
 import 'package:loyallig_flutter/core/services/biometric_service.dart';
+import 'package:loyallig_flutter/core/widgets/security_verify_helper.dart';
 import 'package:loyallig_flutter/features/history/services/wallet_service.dart';
 import 'package:loyallig_flutter/features/profile/models/user_profile.dart';
 import 'package:loyallig_flutter/features/profile/services/profile_service.dart';
@@ -68,7 +69,8 @@ class WalletPassBottomSheet extends StatefulWidget {
   State<WalletPassBottomSheet> createState() => _WalletPassBottomSheetState();
 }
 
-class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
+class _WalletPassBottomSheetState extends State<WalletPassBottomSheet>
+    with WidgetsBindingObserver {
   final WalletService _walletService = WalletService();
   final ProfileService _profileService = ProfileService();
 
@@ -76,12 +78,70 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
   double? _coinBalance;
   bool _loadingGoogle = false;
   bool _loadingApple = false;
+  bool _checkingAppleStatus = false;
+  bool _isInAppleWallet = false;
+  String? _applePassUrl;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initCardPreviewData();
+    _checkAppleWalletStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkAppleWalletStatus(silent: true);
+    }
+  }
+
+  List<String> _buildCandidateAppleSerials() {
+    final candidates = <String>[];
+    final profile = widget.profile ?? ProfileService.cachedProfile;
+    final wallet = WalletService.cachedBalance;
+
+    void addCandidate(String? raw) {
+      final clean = raw?.trim() ?? '';
+      if (clean.isEmpty) return;
+      candidates.add(clean);
+      final noDash = clean.replaceAll('-', '');
+      if (noDash.isNotEmpty && noDash != clean) {
+        candidates.add(noDash);
+      }
+    }
+
+    addCandidate(profile?.id);
+    addCandidate(wallet?.walletId);
+    addCandidate(wallet?.userId);
+    return candidates;
+  }
+
+  Future<void> _checkAppleWalletStatus({bool silent = false}) async {
+    if (!AppleWalletService.instance.isSupportedPlatform) return;
+    if (!silent && mounted) {
+      setState(() => _checkingAppleStatus = true);
+    }
+
+    final status = await AppleWalletService.instance.checkPassExists(
+      serialNumbers: _buildCandidateAppleSerials(),
+      matchAnyForPassType: true,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _checkingAppleStatus = false;
+      _isInAppleWallet = status.exists;
+      _applePassUrl = status.passUrl;
+    });
   }
 
   void _initCardPreviewData() {
@@ -117,6 +177,16 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
     }).catchError((_) {});
   }
 
+  Future<bool> _verifySecurityBeforeWalletAdd() {
+    final profile = widget.profile ?? ProfileService.cachedProfile;
+    return SecurityVerifyHelper.verifyForSensitiveAction(
+      context,
+      biometricReason: tr('wallet_auth_biometric_reason'),
+      pinSubtitle: tr('wallet_auth_pin_subtitle'),
+      hasAppPinHint: profile?.hasPinCode,
+    );
+  }
+
   Future<void> _handleAddGoogleTap() async {
     if (_loadingGoogle || _loadingApple) return;
     unawaited(HapticFeedback.lightImpact().catchError((_) {}));
@@ -127,6 +197,13 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
     });
 
     try {
+      final verified = await _verifySecurityBeforeWalletAdd();
+      if (!mounted) return;
+      if (!verified) {
+        setState(() => _loadingGoogle = false);
+        return;
+      }
+
       final saveUrl = await _walletService.getGoogleWalletPassSaveUrl();
       final uri = Uri.tryParse(saveUrl);
       if (uri == null || !uri.hasScheme) {
@@ -165,7 +242,12 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
   }
 
   Future<void> _handleAddAppleTap() async {
-    if (_loadingApple || _loadingGoogle) return;
+    if (_loadingApple ||
+        _loadingGoogle ||
+        _checkingAppleStatus ||
+        _isInAppleWallet) {
+      return;
+    }
     unawaited(HapticFeedback.lightImpact().catchError((_) {}));
 
     if (!AppleWalletService.instance.isSupportedPlatform) {
@@ -186,12 +268,42 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
         throw Exception(tr('wallet_apple_not_supported'));
       }
 
+      // Əlavə etmədən əvvəl canlı Apple Wallet statusunu yenidən yoxlayırıq
+      final preCheck = await AppleWalletService.instance.checkPassExists(
+        serialNumbers: _buildCandidateAppleSerials(),
+        matchAnyForPassType: true,
+      );
+      if (preCheck.exists) {
+        if (!mounted) return;
+        setState(() {
+          _loadingApple = false;
+          _isInAppleWallet = true;
+          _applePassUrl = preCheck.passUrl;
+        });
+        return;
+      }
+
+      final verified = await _verifySecurityBeforeWalletAdd();
+      if (!mounted) return;
+      if (!verified) {
+        setState(() => _loadingApple = false);
+        return;
+      }
+
       final passBytes = await _walletService.getAppleWalletPassBytes();
-      await AppleWalletService.instance.addPass(passBytes);
+      final addResult = await AppleWalletService.instance.addPass(passBytes);
 
       if (!mounted) return;
-      setState(() => _loadingApple = false);
-      Navigator.of(context).pop();
+      if (addResult.added) {
+        setState(() {
+          _loadingApple = false;
+          _isInAppleWallet = true;
+          _applePassUrl = addResult.passUrl;
+        });
+      } else {
+        setState(() => _loadingApple = false);
+        unawaited(_checkAppleWalletStatus(silent: true));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -202,6 +314,13 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
         );
       });
     }
+  }
+
+  Future<void> _handleOpenInAppleWalletTap() async {
+    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
+    await AppleWalletService.instance.openPassInWallet(
+      passUrl: _applePassUrl,
+    );
   }
 
   @override
@@ -219,9 +338,11 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
     final holderName = profile?.displayName.trim().isNotEmpty == true
         ? profile!.displayName.trim()
         : 'Azera Loyallıq';
-    final statusLabel = profile?.isPremium == true
-        ? tr('home_premium_member')
-        : tr('home_standard_member');
+    final statusLabel = profile?.isEmployee == true
+        ? tr('home_employee_member')
+        : profile?.isPremium == true
+            ? tr('home_premium_member')
+            : tr('home_standard_member');
     final cleanCode = _resolvedBarcode?.replaceAll(' ', '').trim() ?? '';
 
     return Container(
@@ -309,13 +430,51 @@ class _WalletPassBottomSheetState extends State<WalletPassBottomSheet> {
               // Platformaya uyğun Wallet düymələri
               if (platform == WalletPlatformType.apple ||
                   platform == WalletPlatformType.both) ...[
-                _WalletActionButton(
-                  label: tr('wallet_add_apple'),
-                  isApple: true,
-                  isDark: isDark,
-                  loading: _loadingApple,
-                  onTap: _handleAddAppleTap,
-                ),
+                if (_isInAppleWallet) ...[
+                  _WalletAddedStatusBadge(
+                    label: tr('wallet_apple_already_added'),
+                    isDark: isDark,
+                  ),
+                  if (_applePassUrl != null && _applePassUrl!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: TextButton.icon(
+                        onPressed: _handleOpenInAppleWalletTap,
+                        style: TextButton.styleFrom(
+                          foregroundColor: isDark
+                              ? const Color(0xFFE4E4E7)
+                              : const Color(0xFF374151),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : const Color(0xFFE5E7EB),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                        label: Text(
+                          tr('wallet_apple_open_in_wallet'),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ] else ...[
+                  _WalletActionButton(
+                    label: tr('wallet_add_apple'),
+                    isApple: true,
+                    isDark: isDark,
+                    loading: _loadingApple || _checkingAppleStatus,
+                    onTap: _handleAddAppleTap,
+                  ),
+                ],
               ],
               if (platform == WalletPlatformType.both)
                 const SizedBox(height: 10),
@@ -647,6 +806,65 @@ class _WalletBenefitRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WalletAddedStatusBadge extends StatelessWidget {
+  const _WalletAddedStatusBadge({
+    required this.label,
+    required this.isDark,
+  });
+
+  final String label;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = isDark
+        ? const Color(0xFF10B981).withValues(alpha: 0.14)
+        : const Color(0xFFECFDF5);
+    final borderColor = isDark
+        ? const Color(0xFF10B981).withValues(alpha: 0.35)
+        : const Color(0xFFA7F3D0);
+    final accentColor =
+        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final textColor =
+        isDark ? const Color(0xFFD1FAE5) : const Color(0xFF065F46);
+
+    return Container(
+      width: double.infinity,
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.check_circle_rounded,
+            size: 20,
+            color: accentColor,
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+                letterSpacing: -0.1,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

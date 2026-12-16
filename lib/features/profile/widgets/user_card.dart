@@ -10,6 +10,7 @@ class UserCard extends StatelessWidget {
     this.name = 'İstifadəçi',
     this.role = '',
     this.status = 'Standart Üzv',
+    this.isEmployee = false,
     this.avatarUrl,
     this.avatarFileName,
     this.onEditTap,
@@ -21,6 +22,7 @@ class UserCard extends StatelessWidget {
   final String name;
   final String role;
   final String status;
+  final bool isEmployee;
   final String? avatarUrl;
   final String? avatarFileName;
   final VoidCallback? onEditTap;
@@ -144,12 +146,13 @@ class UserCard extends StatelessWidget {
         ],
         const SizedBox(height: 12),
 
-        // Status badge (klikləndikdə modalı açan vahid "Standart Üzv !" düyməsi)
+        // Status badge (Əməkdaş təsdiqlənmiş nişanı və ya kliklənən "Standart Üzv !" düyməsi)
         _StatusBadgePill(
           status: status,
           isDark: isDark,
-          showExclamation: showStatusInfo && onStatusInfoTap != null,
-          onTap: (showStatusInfo && onStatusInfoTap != null)
+          isEmployee: isEmployee,
+          showExclamation: !isEmployee && showStatusInfo && onStatusInfoTap != null,
+          onTap: (!isEmployee && showStatusInfo && onStatusInfoTap != null)
               ? onStatusInfoTap
               : null,
         ),
@@ -164,12 +167,14 @@ class _StatusBadgePill extends StatefulWidget {
   const _StatusBadgePill({
     required this.status,
     required this.isDark,
+    required this.isEmployee,
     required this.showExclamation,
     this.onTap,
   });
 
   final String status;
   final bool isDark;
+  final bool isEmployee;
   final bool showExclamation;
   final VoidCallback? onTap;
 
@@ -182,8 +187,19 @@ class _StatusBadgePillState extends State<_StatusBadgePill> {
 
   @override
   Widget build(BuildContext context) {
-    final accent =
-        widget.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final accent = widget.isEmployee
+        ? (widget.isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+        : (widget.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706));
+    final gradientColors = widget.isEmployee
+        ? (widget.isDark
+            ? const [Color(0xFF122B23), Color(0xFF0E1F1A)]
+            : const [Color(0xFFECFDF5), Color(0xFFD1FAE5)])
+        : (widget.isDark
+            ? const [Color(0xFF2E2718), Color(0xFF1F1C14)]
+            : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7)]);
+    final shadowColor = widget.isEmployee
+        ? const Color(0xFF10B981)
+        : const Color(0xFFFBBF24);
     final interactive = widget.onTap != null;
 
     final pill = AnimatedScale(
@@ -192,7 +208,7 @@ class _StatusBadgePillState extends State<_StatusBadgePill> {
       curve: Curves.easeOut,
       child: Container(
         padding: EdgeInsets.fromLTRB(
-          14,
+          widget.isEmployee ? 11 : 14,
           6.5,
           widget.showExclamation ? 10 : 14,
           6.5,
@@ -201,18 +217,16 @@ class _StatusBadgePillState extends State<_StatusBadgePill> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: widget.isDark
-                ? const [Color(0xFF2E2718), Color(0xFF1F1C14)]
-                : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+            colors: gradientColors,
           ),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: accent.withValues(alpha: widget.isDark ? 0.34 : 0.30),
+            color: accent.withValues(alpha: widget.isDark ? 0.36 : 0.32),
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFFBBF24).withValues(
-                alpha: widget.isDark ? 0.14 : 0.16,
+              color: shadowColor.withValues(
+                alpha: widget.isDark ? 0.16 : 0.18,
               ),
               blurRadius: 12,
               offset: const Offset(0, 3),
@@ -223,6 +237,14 @@ class _StatusBadgePillState extends State<_StatusBadgePill> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (widget.isEmployee) ...[
+              Icon(
+                Icons.verified_rounded,
+                size: 15,
+                color: accent,
+              ),
+              const SizedBox(width: 6),
+            ],
             Text(
               widget.status,
               style: TextStyle(
