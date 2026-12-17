@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
 import 'package:loyallig_flutter/core/localization/app_localizations.dart';
 import 'package:loyallig_flutter/core/routes/smooth_page_route.dart';
@@ -205,6 +208,7 @@ class _LoginScreenState extends State<LoginScreen>
       }
 
       if (result.requiresPassword) {
+        _emailFocusNode.unfocus();
         setState(() {
           _loading = false;
           _initiatedEmail = email.toLowerCase();
@@ -212,9 +216,16 @@ class _LoginScreenState extends State<LoginScreen>
           _passwordError = null;
         });
         _stepController.forward().whenComplete(() {
-          if (mounted && _isPasswordStep) {
+          if (!mounted || !_isPasswordStep) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_isPasswordStep) return;
             _passwordFocusNode.requestFocus();
-          }
+            unawaited(
+              SystemChannels.textInput
+                  .invokeMethod<void>('TextInput.show')
+                  .catchError((_) {}),
+            );
+          });
         });
         return;
       }
@@ -409,7 +420,7 @@ class _LoginScreenState extends State<LoginScreen>
                           controller: _emailController,
                           focusNode: _emailFocusNode,
                           keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.done,
+                          textInputAction: TextInputAction.next,
                           onSubmitted: (_) => _handleLogin(),
                           rightIcon: _emailError == null
                               ? Icons.check_circle

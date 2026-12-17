@@ -35,11 +35,6 @@ class AppVersionPlatformConfig {
     final ver = (latestVersion?.trim().isNotEmpty ?? false)
         ? latestVersion!.trim()
         : (minVersion?.trim() ?? '');
-    final build = latestBuildNumber ?? minBuildNumber;
-    if (ver.isEmpty) return '';
-    if (build != null && build > 0) {
-      return '$ver ($build)';
-    }
     return ver;
   }
 
