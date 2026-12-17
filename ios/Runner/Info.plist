@@ -43,8 +43,12 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Profil şəkli çəkmək və çat vasitəsilə fotoşəkil çəkib göndərmək üçün kameraya giriş tələb olunur.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Tətbiqə təhlükəsiz və sürətli daxil olmaq üçün Face ID-dən istifadə olunur.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Profil şəklinizi yeniləmək və çat vasitəsilə şəkil göndərmək üçün fotoqalereyanıza giriş tələb olunur.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
