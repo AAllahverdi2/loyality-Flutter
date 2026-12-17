@@ -89,12 +89,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final info = await PackageInfo.fromPlatform();
       final version = info.version.trim();
-      final build = info.buildNumber.trim();
       if (version.isEmpty) return;
-      final formatted = build.isNotEmpty ? '$version ($build)' : version;
-      _cachedAppVersion = formatted;
+      _cachedAppVersion = version;
       if (mounted) {
-        setState(() => _appVersion = formatted);
+        setState(() => _appVersion = version);
       }
     } catch (_) {}
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:loyallig_flutter/core/constants/app_colors.dart';
@@ -108,7 +110,17 @@ class _CustomInputState extends State<CustomInput> {
           // inputContainer
           GestureDetector(
             onTap: widget.enabled && !widget.readOnly
-                ? () => _effectiveFocusNode.requestFocus()
+                ? () {
+                    if (_effectiveFocusNode.hasFocus) {
+                      unawaited(
+                        SystemChannels.textInput
+                            .invokeMethod<void>('TextInput.show')
+                            .catchError((_) {}),
+                      );
+                    } else {
+                      _effectiveFocusNode.requestFocus();
+                    }
+                  }
                 : null,
             behavior: HitTestBehavior.translucent,
             child: Container(
@@ -193,8 +205,7 @@ class _CustomInputState extends State<CustomInput> {
                           color: AppColors.secondaryText,
                           fontWeight: FontWeight.normal,
                         ),
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 13),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
